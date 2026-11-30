@@ -1,4 +1,5 @@
 import { InvalidConfigurationError, loadConfig, type Config } from '#config/configuration';
+import { registerDatabaseHooks } from '#lifecycle/database-hooks';
 import { createHookRegistry } from '#lifecycle/hook-registry';
 import { pipelineConfigOf } from '#middleware/pipeline';
 import { createLogger } from '#utils/logger';
@@ -32,6 +33,14 @@ try {
 if (config) {
   const logger = await configureLogging({ config, write: writeToStandardOutput });
   const hooks = createHookRegistry(logger);
+
+  // The database connects at startup, and the server does not start without it.
+  registerDatabaseHooks({
+    hooks,
+    logger,
+    url: config.database.url,
+    closeTimeoutMs: config.runtime.shutdownTimeoutMs,
+  });
 
   // Later milestones register their startup and shutdown hooks on `hooks` before the start,
   // using the validated `config`.

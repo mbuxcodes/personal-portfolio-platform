@@ -13,17 +13,29 @@ export interface MountedRouter {
  * `unmatched-route.test.ts` pin the behavior. If an Express upgrade changes them, the tests fail
  * and nothing else is affected. A router that does not look like this simply yields no methods,
  * and the answer is a plain 404.
+ *
+ * `match` returns nothing useful when the layer does not match the address. When it does, router
+ * 2.3 returns an object that describes the match, and its `path` is the part of the address that
+ * the layer consumed, such as `/nested` for a router mounted there. Earlier versions kept that
+ * part on the layer as `path`. This file reads it from the returned object only.
  */
 interface LayerLike {
   route?: { methods?: Record<string, unknown> };
   handle?: { stack?: readonly LayerLike[] };
-  path?: string;
-  match?: (path: string) => boolean;
+  match?: (path: string) => unknown;
+}
+
+/** The part of the address that a matching layer consumed, or none if the match does not say. */
+function consumedBy(match: unknown): string {
+  if (typeof match !== 'object' || match === null) return '';
+  const consumed = (match as { path?: unknown }).path;
+  return typeof consumed === 'string' ? consumed : '';
 }
 
 function collectMethods(stack: readonly LayerLike[], path: string, found: Set<string>): void {
   for (const layer of stack) {
-    if (typeof layer.match !== 'function' || !layer.match(path)) continue;
+    const match = typeof layer.match === 'function' ? layer.match(path) : undefined;
+    if (!match) continue;
 
     if (layer.route !== undefined) {
       for (const [method, handled] of Object.entries(layer.route.methods ?? {})) {
@@ -34,7 +46,7 @@ function collectMethods(stack: readonly LayerLike[], path: string, found: Set<st
 
     const children = layer.handle?.stack;
     if (children !== undefined) {
-      const rest = path.slice((layer.path ?? '').length);
+      const rest = path.slice(consumedBy(match).length);
       collectMethods(children, rest.startsWith('/') ? rest : `/${rest}`, found);
     }
   }

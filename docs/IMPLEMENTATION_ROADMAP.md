@@ -1126,10 +1126,11 @@ Every entity depends on the connection and conventions. Testing against a real e
 
 - [ ] Install Mongoose (TD-014). Verify the version and compatibility with the database version.
 - [ ] Create the connection module that reads configuration, connects as a startup hook, and fails startup if it cannot connect. Close it in the shutdown hook.
-- [ ] Log connection events without secrets.
+- [ ] Log connection events without secrets. Remove the credentials inside the connection string, as well as the whole string, from logs.
+- [ ] Build the indexes of every registered model after connecting, and fail startup if any cannot be built (TD-033 amendment).
 - [ ] Create a development database with a least-privilege user (SA-3).
 - [ ] Set global conventions: strict schemas, automatic created and updated times, hidden internal version marker, UTC times, plain-object reads in repositories.
-- [ ] Document the repository convention: one thin repository per entity, returning plain data, with no business rules.
+- [x] Document the repository convention: one thin repository per entity, returning plain data, with no business rules.
 - [ ] Translate data-layer constraint failures (duplicate keys, validation failures) into the typed errors from M2.5.
 - [ ] Set up the test harness against a real database engine, with helpers that reset data between tests. Confirm the engine supports the case-insensitive unique indexes needed later (TD-033).
 - [ ] Test: startup failure on unreachable database, graceful close on shutdown, error translation.
@@ -1149,8 +1150,8 @@ Commit when startup, shutdown, and translation tests pass: `feat(server): databa
 
 **Review Checklist**
 
-- [ ] Credentials are in configuration only.
-- [ ] No transactions are used (ADR-24).
+- [x] Credentials are in configuration only.
+- [x] No transactions are used (ADR-24).
 - [ ] The test engine matches the production engine's relevant behavior.
 - [ ] The development user has minimal permissions.
 
@@ -1165,6 +1166,9 @@ M2.5.
 **Notes**
 
 - Index definitions come with each entity, using the table in TD-033.
+- Placement and conventions were amended in TD-014, TD-033, TD-047, and TD-049 (strict mode throws, `src/database/`, index readiness, bounded close).
+- Mapping an unreachable database after startup to `503 SERVICE_UNAVAILABLE` (`ARCHITECTURE_DESIGN.md` Section 12.2) is not part of this milestone. It is owned by Milestone 5.2, the first request path that reaches the database.
+- Status: the code, tests, and documents are written. The checks have not been run, so no other box is ticked. Tick each task when its own check passes in the Node 24 environment after `npm install`: the install and lockfile, the four root commands, and the two server test suites that start a real MongoDB.
 
 ---
 
@@ -1419,6 +1423,7 @@ Sign-in is the most attacked endpoint. Its protections must be complete before a
 - [ ] On failure, increase the failed count. After 5 consecutive failures, set a block for 15 minutes (TD-027). Return the single generic `INVALID_CREDENTIALS` message in every failure case.
 - [ ] On success, clear the count and block, and set both credentials as cookies. Return the user's `id` and `email` only.
 - [ ] Apply the strict sign-in rate limit.
+- [ ] Map a database that is unreachable at runtime to `503 SERVICE_UNAVAILABLE`, with a log entry at Error level, for every repository operation (`ARCHITECTURE_DESIGN.md` Section 12.2). Test it with a connection that drops during a request.
 - [ ] Log security events for success, failure, and block, without credentials.
 - [ ] Test: success, wrong password, unknown email (identical response), the block threshold and its expiry, rate limit, and no credential in logs. Check responses against the contract examples.
 

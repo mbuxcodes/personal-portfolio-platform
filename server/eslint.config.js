@@ -4,7 +4,7 @@ import { defineConfig, globalIgnores } from 'eslint/config';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
-// Layer rules follow ARCHITECTURE_DESIGN.md Sections 7.2 and 7.4, and TD-049.
+// Layer rules follow ARCHITECTURE_DESIGN.md Sections 7.2 and 7.4, and TD-049 (amended in M4.1).
 // A layer lists only what it MAY import; everything else is rejected.
 // A shared folder may always import its own files.
 // Inside src/modules/<module>, a file's layer comes from its suffix: <module>.<layer>.ts.
@@ -34,18 +34,52 @@ const policies = [
     ],
   },
   {
+    // The data layer helpers (error translation, plain records) are for repositories and models.
     from: layer('repository'),
-    allow: [{ to: ownModule('model') }, { to: shared('utils') }],
+    allow: [{ to: ownModule('model') }, { to: shared('database', 'utils') }],
   },
-  { from: layer('model', 'mappers', 'schema'), allow: [{ to: shared('utils') }] },
+  { from: layer('model'), allow: [{ to: shared('database', 'utils') }] },
+  { from: layer('mappers', 'schema'), allow: [{ to: shared('utils') }] },
   {
     from: shared('middleware'),
     allow: [{ to: layer('service') }, { to: shared('middleware', 'utils', 'config') }],
   },
   { from: shared('gateway'), allow: [{ to: shared('gateway', 'utils', 'config') }] },
-  { from: shared('lifecycle'), allow: [{ to: shared('utils', 'lifecycle') }] },
+  { from: shared('lifecycle'), allow: [{ to: shared('database', 'utils', 'lifecycle') }] },
+  // The data library lives here: connection, conventions, error translation, plain records (TD-014).
+  { from: shared('database'), allow: [{ to: shared('database', 'utils') }] },
   { from: shared('utils'), allow: [{ to: shared('utils') }] },
   { from: shared('config'), allow: [{ to: shared('config') }] },
+];
+
+const mediaSdkRestriction = {
+  paths: [
+    {
+      name: 'cloudinary',
+      message: 'Only the media gateway (src/gateways/media) may import the media SDK.',
+    },
+  ],
+  patterns: [
+    {
+      group: ['cloudinary/*'],
+      message: 'Only the media gateway (src/gateways/media) may import the media SDK.',
+    },
+  ],
+};
+
+const dataLibraryMessage =
+  'Only src/database, models, and repositories may import the data library (TD-014).';
+const dataLibraryRestriction = {
+  paths: ['mongoose', 'mongodb'].map((name) => ({ name, message: dataLibraryMessage })),
+  patterns: [{ group: ['mongoose/*', 'mongodb/*'], message: dataLibraryMessage }],
+};
+
+const restrictedImports = (...restrictions) => [
+  'error',
+  {
+    paths: restrictions.flatMap((restriction) => restriction.paths),
+    patterns: restrictions.flatMap((restriction) => restriction.patterns),
+  },
 ];
 
 export default defineConfig([
@@ -76,6 +110,7 @@ export default defineConfig([
         { type: 'middleware', pattern: 'src/middleware' },
         { type: 'gateway', pattern: 'src/gateways' },
         { type: 'lifecycle', pattern: 'src/lifecycle' },
+        { type: 'database', pattern: 'src/database' },
         { type: 'utils', pattern: 'src/utils' },
         { type: 'config', pattern: 'src/config' },
       ],
@@ -102,30 +137,26 @@ export default defineConfig([
         },
       ],
 
-      // Only the media gateway may import the media service SDK (ARCHITECTURE_DESIGN.md 7.4).
-      'no-restricted-imports': [
-        'error',
-        {
-          paths: [
-            {
-              name: 'cloudinary',
-              message: 'Only the media gateway (src/gateways/media) may import the media SDK.',
-            },
-          ],
-          patterns: [
-            {
-              group: ['cloudinary/*'],
-              message: 'Only the media gateway (src/gateways/media) may import the media SDK.',
-            },
-          ],
-        },
-      ],
+      // Only the media gateway may import the media service SDK (ARCHITECTURE_DESIGN.md 7.4), and
+      // only the data layer may import the data library (TD-014).
+      'no-restricted-imports': restrictedImports(mediaSdkRestriction, dataLibraryRestriction),
     },
   },
 
   {
     files: ['src/gateways/media/**/*.ts'],
-    rules: { 'no-restricted-imports': 'off' },
+    rules: { 'no-restricted-imports': restrictedImports(dataLibraryRestriction) },
+  },
+
+  {
+    // Where the data library is allowed. Tests may use it to set up and inspect data.
+    files: [
+      'src/database/**/*.ts',
+      'src/modules/*/*.model.ts',
+      'src/modules/*/*.repository.ts',
+      'src/**/*.test.ts',
+    ],
+    rules: { 'no-restricted-imports': restrictedImports(mediaSdkRestriction) },
   },
 
   {

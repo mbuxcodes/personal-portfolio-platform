@@ -96,7 +96,7 @@ This document names libraries where a choice is needed. These reflect the ecosys
 | TD-011 | Node.js | Accepted |
 | TD-012 | Express.js | Accepted |
 | TD-013 | MongoDB | Accepted |
-| TD-014 | Mongoose | Accepted |
+| TD-014 | Mongoose | Accepted. Amended in M4.1 |
 | TD-015 | JWT authentication | Accepted |
 | TD-016 | Refresh tokens with httpOnly cookies, and session lifetimes | Accepted, owner to confirm lifetimes |
 | TD-017 | Cloudinary | Accepted |
@@ -115,7 +115,7 @@ This document names libraries where a choice is needed. These reflect the ecosys
 | TD-030 | Cross-site request protection details | Accepted |
 | TD-031 | Image upload handling and processing policy | Accepted |
 | TD-032 | Media organization and cleanup | Accepted, owner to confirm |
-| TD-033 | Database indexes and uniqueness enforcement | Accepted |
+| TD-033 | Database indexes and uniqueness enforcement | Accepted. Amended in M4.1 |
 | TD-034 | Fixed identifiers for single-record entities, and the operations tool | Accepted, owner to confirm |
 | TD-035 | Public address generation | Accepted |
 | TD-036 | Web Delivery: page metadata, not-found statuses, crawler rules | Accepted, sitemap owner to confirm |
@@ -129,9 +129,9 @@ This document names libraries where a choice is needed. These reflect the ecosys
 | TD-044 | Fonts and static assets | Accepted |
 | TD-045 | Browser support policy | Accepted |
 | TD-046 | Configuration management | Accepted |
-| TD-047 | Process lifecycle and graceful shutdown | Accepted |
+| TD-047 | Process lifecycle and graceful shutdown | Accepted. Amended in M4.1 |
 | TD-048 | Testing tools | Accepted |
-| TD-049 | Project layout, module template, aliases, and boundary rules | Accepted |
+| TD-049 | Project layout, module template, aliases, and boundary rules | Accepted. Amended in M4.1 |
 
 ---
 
@@ -318,6 +318,7 @@ This document names libraries where a choice is needed. These reflect the ecosys
 | **Why Alternatives Were Rejected** | The native driver would move all rules into hand-written code. Prisma's MongoDB support adds a generation step and constraints for no clear gain. Typegoose adds decorators and a layer over Mongoose |
 | **Trade-offs** | An abstraction with magic (hooks, defaults) that must be used sparingly. Some type-safety gaps. Major upgrades can be disruptive. Business rules are kept out of schema hooks so they stay in services |
 | **Long-Term Impact** | Repositories contain the blast radius. A change of library would affect only the data layer |
+| **Amendment (M4.1)** | **Strict mode throws.** `strict` and `strictQuery` are set to `'throw'`: a write of an undeclared field, or a filter on one, is an error. The library's `strictQuery: true` removes the unknown field from a filter instead, so a misspelled filter in a bulk delete or update would act on every record. A strictness failure is a server defect and is reported as `INTERNAL_ERROR`. **Placement.** The data library lives in `server/src/database/` (connection, conventions, error translation, plain records), a new layer element of TD-049. Lint allows importing `mongoose` and `mongodb` only in that folder, in `*.model.ts`, in `*.repository.ts`, and in tests. **Conventions.** Every schema is built with `schemaOptions()`: strict in throw mode, automatic `createdAt` and `updatedAt` stored as UTC dates, and no `__v` in `toJSON` or `toObject`. `__v` stays stored, because it protects arrays against concurrent edits, and a repository removes it from every plain record with `toPlainRecord`. That last rule is a review convention. Lint and types cannot enforce it. **Error translation.** Every repository operation runs through `translateDataErrors`. A duplicate key becomes the duplicate error the entity defines, such as `DuplicateSkillError`, and otherwise an `InternalError`, because `API_DESIGN.md` Section 13.2 defines no other client-visible duplicate and generates public addresses unique. A schema validation failure becomes `ValidationFailedError`. Any other failure passes unchanged. Logged causes name fields and never values, and the stored identifier `_id` is named `id`. **Driver limits.** Pool size 10, server selection 10 s, connect 10 s, and socket 45 s are constants in the connection module. They protect the server and do not differ per deployment, so they are not configuration (`ARCHITECTURE_DESIGN.md` Section 14). A deployment that needs other values adds them to configuration in the three places of TD-046. **Runtime outage.** Mapping an unreachable database after startup to `503 SERVICE_UNAVAILABLE` (`ARCHITECTURE_DESIGN.md` Section 12.2) belongs to Milestone 5.2, the first request path that reaches the database | |
 
 #### TD-015 — JWT authentication
 
@@ -573,6 +574,7 @@ This document names libraries where a choice is needed. These reflect the ecosys
 | **Why Alternatives Were Rejected** | Application-only checks are unsafe. A normalized key would duplicate data. Omitting indexes risks slow lists as data grows and gives no uniqueness |
 | **Trade-offs** | Queries that rely on the case-insensitive rule must use the same rule to use the index. A few more indexes to maintain |
 | **Long-Term Impact** | Index needs are reviewed when a new access pattern appears |
+| **Amendment (M4.1)** | **Index readiness.** Unique indexes are what enforce uniqueness, so the server does not accept a request before they exist. After the connection opens, startup builds the indexes of every registered model and waits for them. If any index cannot be built, for example a unique index over data that already holds duplicates, startup fails and the server does not listen. The log names the model and the kind of failure, never a stored value. Models register when their files are imported, which happens before the startup hooks run. A change that builds indexes in the background, or an index sync that drops indexes, needs a new amendment |
 
 | Entity | Index Purpose | Unique |
 | --- | --- | --- |
@@ -710,6 +712,8 @@ Each package is recorded here when it is first installed. Versions were verified
 | `eslint`, `@eslint/js`, `typescript-eslint`, `globals` | as client | M1.4 | Linting with TypeScript rules |
 | `eslint-plugin-boundaries`, `eslint-import-resolver-typescript` | as client | M1.5 | Server layer rules (TD-049) |
 | `vitest`, `@vitest/coverage-v8` | 5.0.5 | M1.4 | Test runner and coverage (TD-048) |
+| `mongoose` | `^9.0.0` (range only) | M4.1 | The approved data library (TD-014). **Not yet verified:** the installed version, the MongoDB versions its driver supports, and Node 24 support. Confirm after `npm install`, then replace this row's range with the installed version and the date |
+| `mongodb-memory-server` | `^10.1.4` (range only) | M4.1 | Starts a real MongoDB server for tests (TD-048). The test server version is pinned in `server/package.json` at `config.mongodbMemoryServer.version` (8.0.4), read by the test harness and by the install step. **Not yet verified:** that this version exists for the build platform, and that it matches the hosted database's version. Confirm both, and record the date |
 
 **Records and notes**
 
@@ -848,6 +852,7 @@ Each package is recorded here when it is first installed. Versions were verified
 | **Why Alternatives Were Rejected** | A process manager duplicates the platform. Abrupt exit risks the partial failures that Section 13 of the architecture is designed to avoid |
 | **Trade-offs** | A stuck request delays shutdown up to the limit |
 | **Long-Term Impact** | A prerequisite for running more than one instance |
+| **Amendment (M4.1)** | The close of the database connection is bounded by the existing shutdown limit (`SHUTDOWN_TIMEOUT_SECONDS`). Past it, the connection is forced shut and the event `database_close_timeout` is logged, so a stuck close cannot keep the process alive. No new setting is added |
 
 #### TD-048 — Testing tools
 
@@ -869,11 +874,12 @@ Each package is recorded here when it is first installed. Versions were verified
 | **Decision** | Fix the concrete layout of both areas as below, enforce the dependency rules of `ARCHITECTURE_DESIGN.md` Sections 6.1 and 7.4 with lint, and name files in kebab-case. Folders are created only when they have content. The layout changes only by updating this entry and the lint rules together |
 | **Context** | The architecture defines layers and rules but not folders (Sections 6.2 and 23, document update G-D1). TD-020 requires feature slices that mirror the server's modules. TD-039 requires the layer rules to be enforced |
 | **Alternatives Considered** | Server folders by layer (all controllers together). Client folders by technical type. A lint-free convention enforced by review. Server path aliases through a compile-time rewriting tool |
-| **Selected Option** | **Client** (`client/src`): `app/` (application shell), `routing/`, `layouts/`, `features/<public or admin>/<feature>/`, `shared-ui/`, `data-access/`, `state/`, `utils/`, `config/`, and `test/` (test setup and helpers only). `main.tsx` is the entry file. **Server** (`server/src`): `modules/<module>/`, `middleware/`, `gateways/` (the media gateway is `gateways/media/`), `utils/`, and `config/`, with `index.ts` as the entry file. **Module template, server**: each entity module `<name>` holds `<name>.routes.ts`, `<name>.controller.ts`, `<name>.service.ts`, `<name>.repository.ts`, `<name>.model.ts`, `<name>.mappers.ts` (public and admin response mappers, where both exist), and `<name>.schema.ts` (request validation). **Module template, client**: each feature holds `pages/`, `components/`, `forms/` (form definitions and input rules), `api/` (its data-access definitions), `types.ts`, and an `index.ts` that exports what routing needs. A feature adds only the parts it has. **Tests** sit beside the code as `<file>.test.ts` or `<file>.test.tsx`. **Aliases**: the client uses `@/` for `client/src/`, for example `@/shared-ui/button`. The server uses Node subpath imports, for example `#utils/greet` and `#modules/projects/projects.service`. **Boundary rules**: the client rules are the dependency table in Section 6.1, with each layer allowed only what the table lists, and a feature allowed to import only its own folder. The server rules are Section 7.4: routes reach controllers only, controllers reach services only, services reach their own module's repository and other modules' services, only repositories reach models, repositories reach only their own module's model, and only `gateways/media` may import the media SDK. **Environment templates**: `client/.env.example` and `server/.env.example`, names only |
+| **Selected Option** | **Client** (`client/src`): `app/` (application shell), `routing/`, `layouts/`, `features/<public or admin>/<feature>/`, `shared-ui/`, `data-access/`, `state/`, `utils/`, `config/`, and `test/` (test setup and helpers only). `main.tsx` is the entry file. **Server** (`server/src`): `modules/<module>/`, `middleware/`, `gateways/` (the media gateway is `gateways/media/`), `lifecycle/`, `database/`, `utils/`, and `config/`, with `index.ts` as the entry file. **Module template, server**: each entity module `<name>` holds `<name>.routes.ts`, `<name>.controller.ts`, `<name>.service.ts`, `<name>.repository.ts`, `<name>.model.ts`, `<name>.mappers.ts` (public and admin response mappers, where both exist), and `<name>.schema.ts` (request validation). **Module template, client**: each feature holds `pages/`, `components/`, `forms/` (form definitions and input rules), `api/` (its data-access definitions), `types.ts`, and an `index.ts` that exports what routing needs. A feature adds only the parts it has. **Tests** sit beside the code as `<file>.test.ts` or `<file>.test.tsx`. **Aliases**: the client uses `@/` for `client/src/`, for example `@/shared-ui/button`. The server uses Node subpath imports, for example `#utils/greet` and `#modules/projects/projects.service`. **Boundary rules**: the client rules are the dependency table in Section 6.1, with each layer allowed only what the table lists, and a feature allowed to import only its own folder. The server rules are Section 7.4: routes reach controllers only, controllers reach services only, services reach their own module's repository and other modules' services, only repositories reach models, repositories reach only their own module's model, and only `gateways/media` may import the media SDK. **Environment templates**: `client/.env.example` and `server/.env.example`, names only |
 | **Reason for Selection** | Feature and module folders keep everything for one area together and give the same names on both sides (TD-020). A suffix on each server file shows its layer in any file list and lets lint classify it. A kebab-case name avoids case-only differences between operating systems with case-insensitive files and the case-sensitive servers they deploy to, and satisfies TD Section 6, which asks for one file naming style. Aliases make the layer visible in every import and remove long relative paths. Node subpath imports are resolved by Node itself, by the compiler, by the development runner, and by Vitest, so compiled output needs no rewriting step and no extra package. Lint rules turn the written dependency rules into automatic checks, and each rule was proven by a deliberate violation that failed lint |
 | **Why Alternatives Were Rejected** | Layer folders split one entity across many places and break the module template. Type-based client folders were rejected in TD-020. Review alone depends on memory. A rewriting tool adds a dependency and a build step for a problem Node already solves |
 | **Trade-offs** | The suffix convention must be followed for lint to classify a file, and an unclassified file is not checked. The server alias map needs the `source` condition in the compiler, the development runner, and the test runner. Lint enforces boundaries between files and layers, not their contents. The boundary plugin is a young major version, so its configuration is pinned and re-verified when it is upgraded |
 | **Long-Term Impact** | New features and modules follow the templates without new decisions. The client's `@/` alias and the server's `#` imports are the only alias forms. If a shared area between client and server is ever needed, this entry and ADR-21 change together |
+| **Amendment (M4.1)** | The server layout also has `lifecycle/` (startup and shutdown hooks, present since Milestone 2.1) and `database/` (the data library: connection, conventions, error translation, plain records). `database/` may import itself and `utils/`. Repositories may import `database/` and `utils/`, models may import `database/` and `utils/`, and `lifecycle/` may import `database/`, `utils/`, and itself. Services, controllers, routes, and middleware may not import it. Lint carries the same change |
 
 ---
 

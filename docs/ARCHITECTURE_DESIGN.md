@@ -434,6 +434,7 @@ The order of the shared pipeline is fixed so protections cannot be skipped.
 5. Business rules appear only in services. A rule found elsewhere is a defect.
 6. Visibility is enforced twice by design: services request only published records for public operations, and mappers allow only public fields (Section 10).
 7. Repositories are kept thin: one per entity, with only the queries the services need (ADR-05).
+8. Only `src/database/`, models, and repositories import the data library. Repositories and models may use the helpers in `src/database/`. No other layer may.
 
 ### 7.5 Data access
 
@@ -441,6 +442,12 @@ The order of the shared pipeline is fixed so protections cannot be skipped.
 - Repositories translate the entity rules in `DATABASE_DESIGN.md` into queries. The ordering rules in BR-007 are implemented here.
 - Constraints that must hold under simultaneous requests (unique sign-in identifier, unique public address names per entity, unique skill per category, single Setting record) are enforced by the data layer itself and not only by checks in services (DV-008 to DV-011).
 - Index choices belong to Technical Decisions. The access patterns that need them are in Section 17.
+- Every schema is built with `schemaOptions()` (TD-014): strict in throw mode, so an undeclared field in a write or a filter is an error and never silently dropped, and automatic `createdAt` and `updatedAt`, stored as UTC dates. Business rules never live in schema hooks.
+- The internal version marker (`__v`) stays stored, because it guards array edits. It is absent from a document's `toJSON` and `toObject`. A lean read still carries it, so a repository removes it from every record it returns. That last rule is a convention checked in review. Lint and types do not enforce it.
+- A repository is thin: one per entity, with only the queries its services need, and no business rule. It returns plain data and never library documents. Every operation runs through the translation helper: a duplicate key becomes the entity's defined duplicate error (only `DUPLICATE_SKILL` exists in the API, Section 12.2) and otherwise an internal error, a schema validation failure becomes a validation error, and any other failure passes unchanged (ADR-19). No operation uses a transaction (ADR-24).
+- The data library is imported only in `src/database/`, in models, in repositories, and in tests. Lint enforces this (TD-014, TD-049).
+- The server connects at startup and refuses to start if it cannot. After connecting it builds the indexes of every registered model and waits for them. If any index cannot be built, startup fails and the server does not listen (TD-033). The close at shutdown is bounded by the shutdown limit (TD-047).
+- When the database becomes unreachable after startup, the response must be `503 SERVICE_UNAVAILABLE` (Section 12.2). That mapping belongs to Milestone 5.2, the first request path that reaches the database. Until then, such a failure passes through as an internal error.
 
 ---
 

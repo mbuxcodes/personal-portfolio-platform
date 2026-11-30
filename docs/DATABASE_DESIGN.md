@@ -138,6 +138,8 @@ Every record in every entity has these fields. They are not repeated in each tab
 | createdAt | Timestamp         | Yes      | When the record was created. Never changes.                        |
 | updatedAt | Timestamp         | Yes      | When the record was last changed. Updated on every change.         |
 
+How the data layer keeps them (TD-014): `id` is stored as `_id` and named `id` everywhere outside the data layer, including in error details. `createdAt` and `updatedAt` are maintained automatically as UTC dates. The data library's internal version marker is not a field of any record and never appears in what a repository returns.
+
 #### Shared structure: Image
 
 An Image is not an entity. It is a structure kept inside the record that uses it. The image file itself is held in an external media service. The database holds only a reference and the descriptive information.

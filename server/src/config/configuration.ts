@@ -89,12 +89,50 @@ export interface Config {
 }
 
 /**
+ * A credential shorter than this is not removed from logs on its own: it would also remove every
+ * stretch of ordinary text that happens to contain it. It is still removed as part of the whole
+ * connection string.
+ */
+const MIN_STANDALONE_SECRET_LENGTH = 4;
+
+const decodedOrNull = (value: string): string | null => {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * The credentials inside a connection string (`mongodb://user:password@host/...`), each as it is
+ * written and percent-decoded, plus the `user:password` pair. A driver or a person can write
+ * the user name or the password alone into an error message, where removing only the whole
+ * connection string would miss it. Returns nothing for a string without credentials.
+ */
+export function connectionCredentialsOf(url: string): readonly string[] {
+  const userInfo = /^mongodb(?:\+srv)?:\/\/([^/?#]*)@/.exec(url)?.[1];
+  if (userInfo === undefined) return [];
+
+  const separator = userInfo.indexOf(':');
+  const parts =
+    separator === -1
+      ? [userInfo]
+      : [userInfo, userInfo.slice(0, separator), userInfo.slice(separator + 1)];
+  const values = parts.flatMap((part) => [part, decodedOrNull(part)]);
+
+  return [...new Set(values)].filter(
+    (value): value is string => value !== null && value.length >= MIN_STANDALONE_SECRET_LENGTH,
+  );
+}
+
+/**
  * Every secret value in the configuration. The logger removes these from anything it writes, so a
  * secret cannot reach a log even through an error message. A new secret setting is added here.
  */
 export function secretValuesOf(config: Config): readonly string[] {
   return [
     config.database.url,
+    ...connectionCredentialsOf(config.database.url),
     config.media.apiKey,
     config.media.apiSecret,
     config.session.accessTokenSecret,

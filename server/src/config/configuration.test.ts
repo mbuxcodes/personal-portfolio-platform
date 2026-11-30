@@ -1,6 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { InvalidConfigurationError, loadConfig, secretValuesOf } from '#config/configuration';
+import {
+  connectionCredentialsOf,
+  InvalidConfigurationError,
+  loadConfig,
+  secretValuesOf,
+} from '#config/configuration';
 import { environmentSchema } from '#config/environment-schema';
 
 // Obviously fake values that satisfy the rules. None is a real credential.
@@ -416,6 +421,21 @@ describe('secret values', () => {
     ]);
   });
 
+  it('also lists the credentials inside the connection string, written and decoded', () => {
+    const url = 'mongodb://portfolio_app:p%40ss%2Fword-9@localhost:27017/portfolio-test';
+    const secrets = secretValuesOf(loadConfig({ ...REQUIRED, DATABASE_URL: url }));
+
+    expect(secrets.slice(0, 7)).toEqual([
+      url,
+      'portfolio_app:p%40ss%2Fword-9',
+      'portfolio_app:p@ss/word-9',
+      'portfolio_app',
+      'p%40ss%2Fword-9',
+      'p@ss/word-9',
+      'test-api-key',
+    ]);
+  });
+
   it('does not list a value that is not secret', () => {
     const secrets = secretValuesOf(loadConfig(REQUIRED));
 
@@ -482,5 +502,45 @@ describe('environment template', () => {
     for (const line of assignments) {
       expect(line.endsWith('=')).toBe(true);
     }
+  });
+});
+
+describe('connection credentials', () => {
+  it('are the user name, the password, and the pair, as written and decoded', () => {
+    expect(connectionCredentialsOf('mongodb://portfolio_app:secret-9@db.test:27017/app')).toEqual([
+      'portfolio_app:secret-9',
+      'portfolio_app',
+      'secret-9',
+    ]);
+  });
+
+  it('are found in a +srv string and in a string with several hosts', () => {
+    expect(connectionCredentialsOf('mongodb+srv://appuser:secret-9@cluster.test/app')).toContain(
+      'secret-9',
+    );
+    expect(connectionCredentialsOf('mongodb://appuser:secret-9@a.test:1,b.test:2/app')).toContain(
+      'secret-9',
+    );
+  });
+
+  it('read a user name with no password', () => {
+    expect(connectionCredentialsOf('mongodb://onlyuser@db.test/app')).toEqual(['onlyuser']);
+  });
+
+  it('are empty when the string has none', () => {
+    expect(connectionCredentialsOf('mongodb://localhost:27017/app')).toEqual([]);
+    expect(connectionCredentialsOf('mongodb://db.test/app?replicaSet=a@b')).toEqual([]);
+  });
+
+  it('leave out a part too short to remove from logs without damaging them', () => {
+    const credentials = connectionCredentialsOf('mongodb://ab:xy@db.test/app');
+
+    expect(credentials).toEqual(['ab:xy']);
+  });
+
+  it('survive a malformed percent sequence', () => {
+    expect(connectionCredentialsOf('mongodb://appuser:100%-secret@db.test/app')).toContain(
+      '100%-secret',
+    );
   });
 });
