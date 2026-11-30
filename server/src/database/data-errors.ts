@@ -47,6 +47,11 @@ interface DuplicateKeyFailure {
 }
 
 interface ValidationFailure {
+  /**
+   * Keyed by the full path of the field, such as `professionalLinks.0.address`. The `path` inside
+   * an entry of a nested structure is only relative to that structure (`address`), so the key is
+   * what names the field.
+   */
   readonly errors: Readonly<Record<string, { readonly path: string; readonly kind: string }>>;
 }
 
@@ -137,7 +142,7 @@ function translateDuplicateKey(
 function translateValidation(failure: ValidationFailure): ValidationFailedError {
   const details = new Map<string, ErrorDetail>();
 
-  for (const { path, kind } of Object.values(failure.errors)) {
+  for (const [path, { kind }] of Object.entries(failure.errors)) {
     const code = detailCodeOf(kind);
     const field = fieldNameOfPath(path);
     const key = `${field}|${code}`;

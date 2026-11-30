@@ -1184,7 +1184,7 @@ Authentication needs the User. Every content module needs the Setting for change
 
 **Tasks**
 
-- [ ] Complete document update G-D2.
+- [x] Complete document update G-D2.
 - [ ] Implement the User model exactly as `DATABASE_DESIGN.md` Section 6.1: unique email, protected password field, failed-attempt fields, block time, and the session validity moment.
 - [ ] Implement the Setting model per Section 6.9: public fields, embedded image, link, and contact-detail structures, and the private area-change list.
 - [ ] Enforce the single-record rule with fixed system-assigned identifiers (TD-034).
@@ -1225,6 +1225,10 @@ M4.1.
 **Notes**
 
 - The Setting's change-tracking service arrives in M7.1. Only the storage exists here.
+- Fixed identifiers (TD-034): the one User has the identifier `000000000000000000000001` and the one Setting `000000000000000000000002`. The schema assigns it, rejects any other value, and relies on the unique index every collection has on its identifier, so no application check is involved. The models and repositories are in `server/src/modules/users/` and `server/src/modules/settings/`. Both repositories also have `create`, the one write path that the operations tool (M4.4) will call, and the data-rule tests need it.
+- Limits come only from `DATABASE_DESIGN.md` Section 6.9 and `API_DESIGN.md` Section 7.9. The design states no size for the link and contact-detail lists, so none is enforced. Whether to add one (P-10) is for the owner to decide.
+- Models register when their files are imported (M4.1), and nothing imports these two yet. The first service that uses a repository, in M4.4 or M5, makes startup build their indexes.
+- Status: the code, tests, and documents are written. The checks ran in an environment with Node 22 and MongoDB 8.0.23, not the pinned Node 24 and MongoDB 8.0.4, so no task box other than G-D2 is ticked. Tick each task when its own check passes in the Node 24 environment: the four root commands and the server tests. The one expected difference there is the harness test that compares the engine version with the pinned one.
 
 ---
 

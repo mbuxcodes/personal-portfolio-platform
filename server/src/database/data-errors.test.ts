@@ -207,6 +207,39 @@ describe('translateDataError', () => {
       ]);
     });
 
+    it('name a field inside a nested structure by its whole path', async () => {
+      const Nested = mongoose.model(
+        'DataErrorNested',
+        new Schema(
+          {
+            links: [
+              new Schema(
+                { address: { type: String, required: true, maxlength: 5 } },
+                { _id: false, strict: 'throw' },
+              ),
+            ],
+            cover: new Schema(
+              { altText: { type: String, required: true } },
+              { _id: false, strict: 'throw' },
+            ),
+          },
+          schemaOptions(),
+        ),
+      );
+
+      const error = await new Nested({
+        links: [{ address: 'ok' }, { address: 'too long' }],
+        cover: {},
+      })
+        .validate()
+        .catch((failure: unknown) => failure);
+
+      expect(detailsOf(translateDataError(error))).toEqual([
+        { field: 'cover.altText', code: 'REQUIRED' },
+        { field: 'links[1].address', code: 'TOO_LONG' },
+      ]);
+    });
+
     it('give each detail plain wording and a status of 422', () => {
       const translated = translateDataError(new Rule({}).validateSync()) as ValidationFailedError;
 

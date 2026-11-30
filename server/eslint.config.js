@@ -41,6 +41,25 @@ const policies = [
   { from: layer('model'), allow: [{ to: shared('database', 'utils') }] },
   { from: layer('mappers', 'schema'), allow: [{ to: shared('utils') }] },
   {
+    // A module's tests sit beside its files (TD-049) and may use every layer of their own module,
+    // to set up and inspect data, and the shared data layer helpers and utilities.
+    from: { file: { categories: ['test'] }, element: { type: 'module' } },
+    allow: [
+      {
+        to: ownModule(
+          'routes',
+          'controller',
+          'service',
+          'repository',
+          'model',
+          'mappers',
+          'schema',
+        ),
+      },
+      { to: shared('database', 'utils') },
+    ],
+  },
+  {
     from: shared('middleware'),
     allow: [{ to: layer('service') }, { to: shared('middleware', 'utils', 'config') }],
   },
@@ -122,6 +141,7 @@ export default defineConfig([
         { category: 'model', pattern: '**/*.model.ts' },
         { category: 'mappers', pattern: '**/*.mappers.ts' },
         { category: 'schema', pattern: '**/*.schema.ts' },
+        { category: 'test', pattern: 'src/modules/*/*.test.ts' },
       ],
     },
     rules: {

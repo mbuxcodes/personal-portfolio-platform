@@ -8,7 +8,7 @@
 | **Version**       | 1.0.0                                                                                          |
 | **Status**        | Draft — Pending Review                                                                         |
 | **Author**        | Muhammad Bux                                                                                   |
-| **Last Updated**  | 2026-10-19                                                                                     |
+| **Last Updated**  | 2026-11-30                                                                                     |
 | **Current Phase** | Stage 2 — Design: Database Design                                                              |
 | **Depends On**    | `PROBLEM_STATEMENT.md`, `VISION.md`, `SCOPE.md`, `FUNCTIONAL_REQUIREMENTS.md`, `USER_FLOWS.md` |
 
@@ -134,9 +134,11 @@ Every record in every entity has these fields. They are not repeated in each tab
 
 | Field     | Type              | Required | Description                                                        |
 | --------- | ----------------- | -------- | ------------------------------------------------------------------ |
-| id        | Unique identifier | Yes      | Generated when the record is created. Never changes. Never reused. |
+| id        | Unique identifier | Yes      | Assigned by the system when the record is created. Never changes. Never reused. |
 | createdAt | Timestamp         | Yes      | When the record was created. Never changes.                        |
 | updatedAt | Timestamp         | Yes      | When the record was last changed. Updated on every change.         |
+
+**System-assigned fixed identifiers.** `id` is normally generated afresh for each record. The two entities that hold exactly one record, User and Setting, are the exception. Their one record is given a fixed identifier chosen by the system, the same value in every environment, and the data layer accepts no other identifier for the entity. A second record of either entity can therefore not exist, because it would need either a different identifier, which is rejected, or the same one, which is a duplicate. The identifier is still assigned by the system once, when the record is created, so it never changes and is never reused. It is not a secret and not an extra field (TD-034, `TECHNICAL_DECISIONS.md` Section 14, C-6).
 
 How the data layer keeps them (TD-014): `id` is stored as `_id` and named `id` everywhere outside the data layer, including in error details. `createdAt` and `updatedAt` are maintained automatically as UTC dates. The data library's internal version marker is not a field of any record and never appears in what a repository returns.
 
