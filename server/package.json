@@ -24,6 +24,8 @@
     "dev": "nodemon --exec \"tsx --conditions=source --env-file-if-exists=.env\" src/index.ts",
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/index.js",
+    "ops": "tsx --conditions=source --env-file-if-exists=.env src/ops.ts",
+    "ops:start": "node dist/ops.js",
     "type-check": "tsc --noEmit",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",

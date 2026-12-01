@@ -909,3 +909,36 @@ describe('Setting repository: record area change', () => {
     await expect(SettingModel.countDocuments()).resolves.toBe(0);
   });
 });
+
+describe('Setting repository: validate new fields (M4.4)', () => {
+  it('stores nothing, whether the fields are valid or not', async () => {
+    await repository.validateNew({ ownerName: 'Alex Morgan', headline: 'Full Stack Engineer' });
+    await repository.validateNew({ ownerName: '', headline: '' }).catch(() => undefined);
+
+    await expect(SettingModel.countDocuments()).resolves.toBe(0);
+  });
+
+  it('applies the rules of creation and names each field, as creation would', async () => {
+    const failure = await repository
+      .validateNew({ ownerName: ' ', headline: 'x'.repeat(151) })
+      .then(
+        () => {
+          throw new Error('The operation was expected to fail, and it succeeded');
+        },
+        (error: unknown) => error,
+      );
+
+    expect(failure).toBeInstanceOf(ValidationFailedError);
+    expect(
+      [...((failure as ValidationFailedError).details ?? [])].map(({ field, code }) => ({
+        field,
+        code,
+      })),
+    ).toEqual(
+      expect.arrayContaining([
+        { field: 'ownerName', code: 'REQUIRED' },
+        { field: 'headline', code: 'TOO_LONG' },
+      ]),
+    );
+  });
+});

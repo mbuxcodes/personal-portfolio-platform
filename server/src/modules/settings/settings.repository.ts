@@ -90,6 +90,14 @@ export function createSettingRepository() {
       return toSettingRecord(created);
     },
 
+    /**
+     * Runs every rule of the schema on the given fields and stores nothing. A failure is the same
+     * `ValidationFailedError` that `create` would throw. See `validateNew` of the User repository.
+     */
+    async validateNew(fields: NewSetting): Promise<void> {
+      await translateDataErrors(() => new SettingModel(fields).validate());
+    },
+
     /** Reads the Setting, or `null` before setup has created it. */
     async read(): Promise<SettingRecord | null> {
       const found = await translateDataErrors(() => SettingModel.findById(SETTING_ID).lean());
@@ -140,5 +148,7 @@ export function createSettingRepository() {
     },
   };
 }
+
+export type SettingRepository = ReturnType<typeof createSettingRepository>;
 
 export const settingRepository = createSettingRepository();

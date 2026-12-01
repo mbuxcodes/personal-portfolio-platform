@@ -496,3 +496,49 @@ describe('User repository: when there is no User', () => {
     await expect(UserModel.countDocuments()).resolves.toBe(0);
   });
 });
+
+describe('User repository: read (M4.4)', () => {
+  it('reads the one User without its password field, and without an email to look it up by', async () => {
+    await repository.create(newUser());
+
+    const record = await repository.read();
+
+    expect(record).toMatchObject({ email: EMAIL, failedSignInCount: 0 });
+    expect(record).not.toHaveProperty('passwordHash');
+    expect(record).not.toHaveProperty('__v');
+    expect(Object.getPrototypeOf(record)).toBe(Object.prototype);
+  });
+
+  it('returns null before setup has created the User', async () => {
+    await expect(repository.read()).resolves.toBeNull();
+  });
+});
+
+describe('User repository: validate new fields (M4.4)', () => {
+  it('stores nothing, whether the fields are valid or not', async () => {
+    await repository.validateNew(newUser());
+    await failureOf(repository.validateNew(newUser({ email: 'not-an-email' })));
+
+    await expect(UserModel.countDocuments()).resolves.toBe(0);
+  });
+
+  it('applies the rules of creation and names each field, as creation would', async () => {
+    const failure = await failureOf(
+      repository.validateNew(newUser({ email: 'not-an-email', passwordHash: '' })),
+    );
+
+    expect(detailsOf(failure).map(({ field, code }) => ({ field, code }))).toEqual(
+      expect.arrayContaining([
+        { field: 'email', code: 'INVALID_FORMAT' },
+        { field: 'passwordHash', code: 'REQUIRED' },
+      ]),
+    );
+  });
+
+  it('does not report a duplicate: the data layer stops a second User when it is stored', async () => {
+    await repository.create(newUser());
+
+    await expect(repository.validateNew(newUser())).resolves.toBeUndefined();
+    await expect(UserModel.countDocuments()).resolves.toBe(1);
+  });
+});

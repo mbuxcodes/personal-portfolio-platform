@@ -11,7 +11,12 @@ export const AUDIT_EVENT_TYPES = {
   sessionEnded: 'session_ended',
   passwordChanged: 'password_changed',
   adminChange: 'admin_change',
+  ownerCreated: 'owner_created',
+  passwordReset: 'password_reset',
 } as const;
+
+/** Where an event of the operations tool comes from: not a request, but the owner's own command. */
+export const OPERATIONS_TOOL_SOURCE = 'operations_tool';
 
 export type AdminAction = 'create' | 'update' | 'delete' | 'publish' | 'unpublish';
 
@@ -38,6 +43,10 @@ export interface AuditLog {
   sessionEnded(details: { reason: SessionEndReason }): void;
   passwordChanged(): void;
   adminChange(change: AdminChange): void;
+  /** The operations tool created the owner account and the settings (M4.4). */
+  ownerCreated(): void;
+  /** The operations tool replaced the owner's password and ended every session (M4.4). */
+  passwordReset(): void;
 }
 
 export function createAuditLog(logger: Logger): AuditLog {
@@ -63,6 +72,18 @@ export function createAuditLog(logger: Logger): AuditLog {
         action,
         resourceType,
         resourceId,
+      }),
+
+    ownerCreated: () =>
+      logger.info(AUDIT_EVENT_TYPES.ownerCreated, {
+        category: 'security',
+        source: OPERATIONS_TOOL_SOURCE,
+      }),
+
+    passwordReset: () =>
+      logger.info(AUDIT_EVENT_TYPES.passwordReset, {
+        category: 'security',
+        source: OPERATIONS_TOOL_SOURCE,
       }),
   };
 }

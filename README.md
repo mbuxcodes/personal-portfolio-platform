@@ -136,6 +136,53 @@ The application needs one account that can read and write one database. The buil
 
 On Atlas, create the database user with the same `readWrite` role scoped to the one database, and never use an administrator account for the application. Docker is not used until Phase 6.
 
+### Operations tool
+
+There is no registration and no setup page, so the owner account and the site settings are created by a command-line tool that you run yourself, in a terminal, where the server's configuration is available. It is not part of the product: it opens no network port and adds no endpoint. It uses the same configuration, logging, and database layer as the server (TD-034, M4.4).
+
+**Required environment.** The same `server/.env` as the server, with a `DATABASE_URL` that points at the database to change. The tool refuses to run, naming the variables at fault and no values, when the configuration is not valid. It needs an interactive terminal: a password cannot be hidden when the input comes from a pipe or a file, so that input is refused.
+
+```bash
+cd server
+npm run ops -- create-owner     # create the owner account and the settings, once
+npm run ops -- reset-password   # replace the owner's password
+npm run ops -- help             # show the usage
+```
+
+The `--` is needed so that npm passes the command to the tool. After `npm run build`, `npm run ops:start -- <command>` runs the compiled tool (`node dist/ops.js`) without the TypeScript runner, which is how it runs where only the build is installed.
+
+**`create-owner`** first checks that neither a User nor a Setting exists, and refuses, changing nothing, when either does. It then asks for:
+
+| Prompt       | Notes                                                                  |
+| ------------ | ---------------------------------------------------------------------- |
+| `Email`      | The sign-in identifier. A valid address, compared without letter case. |
+| `Password`   | At least 12 characters. Typed twice. Nothing is shown while you type.  |
+| `Owner name` | Required, at most 100 characters.                                      |
+| `Headline`   | Required, at most 150 characters.                                      |
+
+Every answer is checked before anything is written, so a mistake in one of them never leaves half an account behind. The password is stored only as an Argon2id hash.
+
+**`reset-password`** asks for the new password twice, without showing it, and then stores it, clears the failed sign-in count, removes any block, and moves the session validity moment forward, so every session that began before the reset ends. It refuses a password that breaks the policy or equals the current one, and it fails clearly when no owner exists.
+
+**Passwords are never accepted as arguments**, because an argument reaches the shell history and the process list. Any argument after the command name is refused, and the refusal does not repeat it. Do not type a password in a shell command in any form, and do not pipe one in.
+
+Each success writes an audit event to the log (`owner_created`, `password_reset`) with its time and source (`operations_tool`), and never a password, a hash, or an email address. Log entries go to the error stream, and messages for you go to the output stream.
+
+| Exit code | Meaning                                                                               |
+| --------- | ------------------------------------------------------------------------------------- |
+| 0         | The command did what it was asked                                                     |
+| 1         | An unexpected failure. The log has the details                                        |
+| 2         | Wrong command line: no command, an unknown command, or any extra argument             |
+| 3         | The configuration is missing or invalid. The message names the variables              |
+| 4         | The database could not be reached, or its indexes could not be built                  |
+| 5         | What was typed breaks a rule: the email, the password, the name, or the headline      |
+| 6         | `create-owner` found a User or a Setting. Nothing was changed                         |
+| 7         | `reset-password` found no owner. Nothing was changed                                  |
+| 8         | The prompt was cancelled (Ctrl+C, or Ctrl+D on an empty line). Nothing was changed    |
+| 9         | The input is not a terminal, so a password cannot be read safely. Nothing was changed |
+
+If a reset reports that the password was changed but ending the sessions did not finish (exit code 1), run `reset-password` again with a different password. Use against a production database, and the check that the tool runs on the production host, belong to the runbook (M6.4).
+
 #### Tests
 
 Tests do not use the development database. They start a real MongoDB server on a free port, with the storage engine Atlas uses, and remove it afterwards. The server version is `config.mongodbMemoryServer.version` in `server/package.json`, and the production cluster must run the same major version, so confirm it when the Atlas tier is chosen (TD-041). The install step and the first test run download the server files, so they need network access. Each test file that uses the database runs in its own process, because the library's connection is process-wide.

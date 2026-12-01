@@ -60,6 +60,21 @@ export function createUserRepository() {
       return toUserRecord(created);
     },
 
+    /**
+     * Runs every rule of the schema on the given fields and stores nothing. A failure is the same
+     * `ValidationFailedError` that `create` would throw. The operations tool uses it to find every
+     * problem before it writes anything, because no transaction can undo a first write (ADR-24).
+     */
+    async validateNew(fields: NewUser): Promise<void> {
+      await translateDataErrors(() => new UserModel(fields).validate());
+    },
+
+    /** Reads the one User, or `null` before setup has created it. The record has no password field. */
+    async read(): Promise<UserRecord | null> {
+      const found = await translateDataErrors(() => UserModel.findById(SYSTEM_USER_ID).lean());
+      return found === null ? null : toUserRecord(found);
+    },
+
     /** Finds the User by email, ignoring letter case. The record has no password field. */
     async findByEmail(email: string): Promise<UserRecord | null> {
       const found = await translateDataErrors(() =>
@@ -150,5 +165,19 @@ export function createUserRepository() {
     },
   };
 }
+
+export type UserRepository = ReturnType<typeof createUserRepository>;
+
+/** The part of the User repository that the User service uses. */
+export type UserStore = Pick<
+  UserRepository,
+  | 'read'
+  | 'create'
+  | 'validateNew'
+  | 'findByEmailForAuthentication'
+  | 'changePasswordData'
+  | 'moveSessionValidityMoment'
+  | 'clearFailedAttempts'
+>;
 
 export const userRepository = createUserRepository();

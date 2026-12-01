@@ -17,6 +17,8 @@ describe('audit log', () => {
       sessionEnded: 'session_ended',
       passwordChanged: 'password_changed',
       adminChange: 'admin_change',
+      ownerCreated: 'owner_created',
+      passwordReset: 'password_reset',
     });
   });
 
@@ -135,5 +137,27 @@ describe('audit log', () => {
     audit.signInBlocked({ retryAfterSeconds: 60, ...({ password: 'PASSWORD_CANARY' } as object) });
 
     expect(output()).not.toContain('PASSWORD_CANARY');
+  });
+  it('logs the owner setup and the password reset of the operations tool, with their source', () => {
+    const { audit, entries } = setup();
+
+    audit.ownerCreated();
+    audit.passwordReset();
+
+    expect(
+      entries.map(({ level, event, category, source }) => ({ level, event, category, source })),
+    ).toEqual([
+      { level: 'info', event: 'owner_created', category: 'security', source: 'operations_tool' },
+      { level: 'info', event: 'password_reset', category: 'security', source: 'operations_tool' },
+    ]);
+    // Only the fields of the event: nothing that could carry a credential.
+    expect(Object.keys(entries[0] ?? {}).sort()).toEqual([
+      'category',
+      'event',
+      'level',
+      'requestId',
+      'source',
+      'time',
+    ]);
   });
 });
