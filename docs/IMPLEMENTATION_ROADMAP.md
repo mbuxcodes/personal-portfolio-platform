@@ -1376,14 +1376,14 @@ Sign-in, renewal, the guard, and sign-out all depend on these primitives. Testin
 
 **Tasks**
 
-- [ ] Complete gates G-D3 and G-O4.
-- [ ] Verify the token library's maintenance (TD-015).
-- [ ] Implement issuing and verifying the access credential and the renewal credential: fixed algorithm, separate secrets, claims limited to the admin identifier, issue time, expiry, and (for renewal) the session start time.
-- [ ] Implement expiry rules: access 15 minutes. Renewal expiry is the earlier of "inactivity limit after renewal" and "maximum session length after the session start" (TD-016).
-- [ ] Implement the validity check: reject any credential issued before the User's validity moment.
-- [ ] Implement cookie helpers: not readable by scripts, secure transport only, same-site strict, no domain set, renewal cookie limited to the renewal path. Set and clear.
-- [ ] Document how the secure flag behaves on local development over plain HTTP.
-- [ ] Test hostile cases: expired, tampered, wrong secret, wrong algorithm including "none", issued before validity moment, past the maximum, and the sliding window arithmetic.
+- [x] Complete gates G-D3 and G-O4.
+- [x] Verify the token library's maintenance (TD-015).
+- [x] Implement issuing and verifying the access credential and the renewal credential: fixed algorithm, separate secrets, claims limited to the admin identifier, issue time, expiry, and (for renewal) the session start time.
+- [x] Implement expiry rules: access 15 minutes. Renewal expiry is the earlier of "inactivity limit after renewal" and "maximum session length after the session start" (TD-016).
+- [x] Implement the validity check: reject any credential issued before the User's validity moment.
+- [x] Implement cookie helpers: not readable by scripts, secure transport only, same-site strict, no domain set, renewal cookie limited to the renewal path. Set and clear.
+- [x] Document how the secure flag behaves on local development over plain HTTP.
+- [x] Test hostile cases: expired, tampered, wrong secret, wrong algorithm including "none", issued before validity moment, past the maximum, and the sliding window arithmetic.
 
 **Deliverables**
 
@@ -1391,19 +1391,19 @@ Sign-in, renewal, the guard, and sign-out all depend on these primitives. Testin
 
 **Definition of Done**
 
-- [ ] Every hostile credential in the list is rejected.
-- [ ] Expiry arithmetic tests pass, including the maximum cap.
-- [ ] Cookie attributes are asserted in tests.
+- [x] Every hostile credential in the list is rejected.
+- [x] Expiry arithmetic tests pass, including the maximum cap.
+- [x] Cookie attributes are asserted in tests.
 
 **Git Commit Boundary**
 Commit when the hostile-case tests pass: `feat(server): session credentials and cookie handling (M5.1)`.
 
 **Review Checklist**
 
-- [ ] The algorithm is fixed, not read from the credential.
-- [ ] Secrets are separate per credential type.
-- [ ] No secret in logs.
-- [ ] Lifetimes come from configuration.
+- [x] The algorithm is fixed, not read from the credential.
+- [x] Secrets are separate per credential type.
+- [x] No secret in logs.
+- [x] Lifetimes come from configuration.
 
 **Dependencies**
 M4.4.

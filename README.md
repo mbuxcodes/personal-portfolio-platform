@@ -187,6 +187,25 @@ If a reset reports that the password was changed but ending the sessions did not
 
 Tests do not use the development database. They start a real MongoDB server on a free port, with the storage engine Atlas uses, and remove it afterwards. The server version is `config.mongodbMemoryServer.version` in `server/package.json`, and the production cluster must run the same major version, so confirm it when the Atlas tier is chosen (TD-041). The install step and the first test run download the server files, so they need network access. Each test file that uses the database runs in its own process, because the library's connection is process-wide.
 
+### Session cookies in local development
+
+The session cookies (`access_credential` and `renewal_credential`, M5.1) always carry `HttpOnly`, `Secure`, and `SameSite=Strict`, in every environment. `Secure` is not a setting, so a development configuration cannot reach production by mistake. The server sends the flag even over plain `http://localhost`. What happens next depends on the browser, and this is what was checked (December 2026):
+
+| Check                                                                                                                  | Result                                                                        | How it was verified                                                       |
+| ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| The server sends `Secure` on a plain `http://` response                                                                | Yes, on both cookies, set and cleared                                         | Automated test, and the raw headers read with `curl` over http            |
+| `curl` 8.5 stores and returns the cookie for `http://localhost` and `http://127.0.0.1`                                 | Yes. The access cookie came back on `/api/v1/...`. The renewal cookie did not | Run by hand against a throwaway Express server that used the helpers      |
+| Chrome and Firefox accept and send a `Secure` cookie from `http://localhost`                                           | Yes: Chrome 89 and later, Firefox 75 and later                                | Documented by MDN and the browser bug trackers. Not run in a browser here |
+| Safari accepts a `Secure` cookie from `http://localhost`                                                               | **No.** The header is ignored with no error, so sign-in appears not to stick  | Reported in WebKit bug 232088 (open). Not run in Safari here              |
+| A `Secure` cookie from `http://` on any other host, such as a phone on `http://192.168.x.x:5000` or a custom host name | Not stored by any browser                                                     | MDN: insecure sites cannot set `Secure` cookies (Chrome 52, Firefox 52)   |
+
+What to do:
+
+- Use Chrome, Edge, or Firefox on `http://localhost` for the admin area. Nothing needs changing.
+- Safari, or a device on another address, needs `https`. A local certificate (for example from `mkcert`) in front of the dev server works. Do not remove the `Secure` flag from the code to make Safari work: no code path exists for that, by design.
+- Cookies are not tied to a port, so a client on `localhost:5173` and a server on `localhost:5000` are the same site and the strict same-site rule does not block them.
+- The renewal cookie is sent only to `/api/v1/auth/refresh`, so it never appears on other requests. That is expected, not a fault.
+
 ## Git hooks
 
 `npm ci` at the root installs two hooks. On commit, staged files are formatted and linted, and a lint error or a layer-boundary violation blocks the commit. On push, the type check runs in both areas. See [`docs/COMMIT_CONVENTIONS.md`](docs/COMMIT_CONVENTIONS.md).
