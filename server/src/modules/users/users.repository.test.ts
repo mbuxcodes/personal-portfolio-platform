@@ -542,3 +542,38 @@ describe('User repository: validate new fields (M4.4)', () => {
     await expect(UserModel.countDocuments()).resolves.toBe(1);
   });
 });
+
+describe('User repository: upgrade the password hash (M5.2, TD-026)', () => {
+  it('replaces the stored hash when it is still the one that was verified', async () => {
+    await repository.create(newUser());
+
+    const replaced = await repository.upgradePasswordHash(HASH, NEW_HASH);
+
+    expect(replaced).toBe(true);
+    expect((await repository.findByEmailForAuthentication(EMAIL))?.passwordHash).toBe(NEW_HASH);
+  });
+
+  it('writes nothing when the stored hash has changed since, so a reset is never undone', async () => {
+    await repository.create(newUser());
+    await repository.changePasswordData('$sentinel$password-set-by-a-reset');
+
+    const replaced = await repository.upgradePasswordHash(HASH, NEW_HASH);
+
+    expect(replaced).toBe(false);
+    expect((await repository.findByEmailForAuthentication(EMAIL))?.passwordHash).toBe(
+      '$sentinel$password-set-by-a-reset',
+    );
+  });
+
+  it('changes nothing else, and returns false when there is no User', async () => {
+    expect(await repository.upgradePasswordHash(HASH, NEW_HASH)).toBe(false);
+
+    await repository.create(newUser());
+    await repository.recordFailedAttempt(new Date('2026-12-01T10:00:00Z'));
+    await repository.upgradePasswordHash(HASH, NEW_HASH);
+
+    const stored = await storedUser();
+    expect(stored?.failedSignInCount).toBe(1);
+    expect(stored?.email).toBe(EMAIL);
+  });
+});

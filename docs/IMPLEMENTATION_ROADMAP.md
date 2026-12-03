@@ -1431,15 +1431,15 @@ Sign-in is the most attacked endpoint. Its protections must be complete before a
 
 **Tasks**
 
-- [ ] Implement AUTH-01 with request validation (email format, password present).
-- [ ] Read the User. If blocked, return `SIGN_IN_TEMPORARILY_BLOCKED` with a retry time.
-- [ ] Verify the password in constant time. For an unknown email, perform an equivalent dummy verification so timing does not reveal whether the account exists.
-- [ ] On failure, increase the failed count. After 5 consecutive failures, set a block for 15 minutes (TD-027). Return the single generic `INVALID_CREDENTIALS` message in every failure case.
-- [ ] On success, clear the count and block, and set both credentials as cookies. Return the user's `id` and `email` only.
-- [ ] Apply the strict sign-in rate limit.
-- [ ] Map a database that is unreachable at runtime to `503 SERVICE_UNAVAILABLE`, with a log entry at Error level, for every repository operation (`ARCHITECTURE_DESIGN.md` Section 12.2). Test it with a connection that drops during a request.
-- [ ] Log security events for success, failure, and block, without credentials.
-- [ ] Test: success, wrong password, unknown email (identical response), the block threshold and its expiry, rate limit, and no credential in logs. Check responses against the contract examples.
+- [x] Implement AUTH-01 with request validation (email format, password present).
+- [x] Read the User. If blocked, return `SIGN_IN_TEMPORARILY_BLOCKED` with a retry time.
+- [x] Verify the password in constant time. For an unknown email, perform an equivalent dummy verification so timing does not reveal whether the account exists.
+- [x] On failure, increase the failed count. After 5 consecutive failures, set a block for 15 minutes (TD-027). Return the single generic `INVALID_CREDENTIALS` message in every failure case.
+- [x] On success, clear the count and block, and set both credentials as cookies. Return the user's `id` and `email` only.
+- [x] Apply the strict sign-in rate limit.
+- [x] Map a database that is unreachable at runtime to `503 SERVICE_UNAVAILABLE`, with a log entry at Error level, for every repository operation (`ARCHITECTURE_DESIGN.md` Section 12.2). Test it with a connection that drops during a request.
+- [x] Log security events for success, failure, and block, without credentials.
+- [x] Test: success, wrong password, unknown email (identical response), the block threshold and its expiry, rate limit, and no credential in logs. Check responses against the contract examples.
 
 **Deliverables**
 
@@ -1447,19 +1447,19 @@ Sign-in is the most attacked endpoint. Its protections must be complete before a
 
 **Definition of Done**
 
-- [ ] Wrong password and unknown email give identical responses.
-- [ ] The sixth attempt within the window is blocked, with a retry time.
-- [ ] Contract tests for AUTH-01 pass.
+- [x] Wrong password and unknown email give identical responses.
+- [x] The sixth attempt within the window is blocked, with a retry time.
+- [x] Contract tests for AUTH-01 pass.
 
 **Git Commit Boundary**
 Commit when contract and block tests pass: `feat(server): sign-in with attempt limiting (M5.2)`.
 
 **Review Checklist**
 
-- [ ] No response reveals which credential was wrong.
-- [ ] Timing equalization present.
-- [ ] Counters reset on success.
-- [ ] Rate limit and account block both exist.
+- [x] No response reveals which credential was wrong.
+- [x] Timing equalization present.
+- [x] Counters reset on success.
+- [x] Rate limit and account block both exist.
 
 **Dependencies**
 M5.1.
@@ -1474,6 +1474,15 @@ M5.1.
 - Attempts against unknown emails cannot be tracked on a User, so the per-client rate limit covers them.
 
 ---
+
+**Notes**
+
+- Endpoint: `POST /api/v1/auth/login` (AUTH-01). Files: `server/src/modules/auth/` (`auth.schema.ts`, `auth.routes.ts`, `auth.controller.ts`, `auth.service.ts`, `auth.mappers.ts`) and, for the User's side of sign-in, `authenticate` in `users.service.ts`. The route is registered in `server/src/index.ts`. The layer rules let a controller call only its own module's service, so the auth service issues the credentials around the User service's check.
+- The unreachable-database mapping to `503 SERVICE_UNAVAILABLE` is in `translateDataError` (`server/src/database/data-errors.ts`), so it holds for every repository operation and not only for sign-in. It is tested with a connection that is open and then stopped (`sign-in-database-failure.test.ts`).
+- The account block and the client limit are separate protections. The block exists only for the one real account, so after five failures a different answer (`429 SIGN_IN_TEMPORARILY_BLOCKED`) is given for the real email and not for an unknown one. That is the accepted trade-off named in the Risks above. Attempts against unknown emails are limited only by the per-client limit, which is why it is attached to the route.
+- The failed count is kept when a block ends, so one more wrong password blocks again at once. This is the stricter reading of "consecutive failures" and is recorded in TD-027.
+- Tests: `server/src/sign-in.test.ts` runs the real application, route, service, Argon2id module, and database engine. The timing of an unknown email against a wrong password is tested as a ratio, with a margin wide enough for a busy machine.
+
 
 ### Milestone 5.3 — Session Guard and Renewal
 

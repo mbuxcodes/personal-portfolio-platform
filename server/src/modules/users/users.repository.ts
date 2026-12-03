@@ -163,6 +163,23 @@ export function createUserRepository() {
       );
       return updated === null ? null : toUserRecord(updated);
     },
+
+    /**
+     * Replaces the protected password with a stronger form of the same password (M5.2, TD-026), in
+     * one conditional step: it writes only when the stored value is still `currentHash`, the one
+     * that was just verified. A password reset or change that happened in between has stored
+     * another value, so nothing is written and the new password stays. Returns `false` then.
+     */
+    async upgradePasswordHash(currentHash: string, upgradedHash: string): Promise<boolean> {
+      const updated = await translateDataErrors(() =>
+        UserModel.findOneAndUpdate(
+          { ...theUser, [PASSWORD_HASH_FIELD]: currentHash },
+          { $set: { [PASSWORD_HASH_FIELD]: upgradedHash } },
+          UPDATE_OPTIONS,
+        ).lean(),
+      );
+      return updated !== null;
+    },
   };
 }
 
@@ -176,8 +193,11 @@ export type UserStore = Pick<
   | 'validateNew'
   | 'findByEmailForAuthentication'
   | 'changePasswordData'
+  | 'upgradePasswordHash'
   | 'moveSessionValidityMoment'
   | 'clearFailedAttempts'
+  | 'recordFailedAttempt'
+  | 'setBlockTime'
 >;
 
 export const userRepository = createUserRepository();

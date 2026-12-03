@@ -259,6 +259,14 @@ sequenceDiagram
 }
 ```
 
+**Behavior notes (M5.2)**
+
+- The two credentials are set as cookies (Section 5.1). The body never contains them.
+- An unknown email and a wrong password give the same `401 INVALID_CREDENTIALS`, with the same body and headers, and take about the same time.
+- The fifth failed attempt still answers `401`. The block starts after it: the next attempt inside the block answers `429 SIGN_IN_TEMPORARILY_BLOCKED`, with `retryAfterSeconds` and `Retry-After` stating the time left. A correct password does not end a block.
+- The per-client limit answers `429 TOO_MANY_REQUESTS` (Section 15) and counts every request to this endpoint.
+- The response carries `Cache-Control: no-store`.
+
 ### 5.4 AUTH-04 Current user
 
 **Success: 200**

@@ -2,6 +2,10 @@ import { InvalidConfigurationError, loadConfig, type Config } from '#config/conf
 import { registerDatabaseHooks } from '#lifecycle/database-hooks';
 import { createHookRegistry } from '#lifecycle/hook-registry';
 import { pipelineConfigOf } from '#middleware/pipeline';
+import { registerAuthRoutes } from '#modules/auth/auth.routes';
+import { createAuthService } from '#modules/auth/auth.service';
+import { createUserService } from '#modules/users/users.service';
+import { createAuditLog } from '#utils/audit-log';
 import { createLogger } from '#utils/logger';
 import { configureLogging } from './configure-logging.js';
 import { startServer } from './start-server.js';
@@ -42,6 +46,12 @@ if (config) {
     closeTimeoutMs: config.runtime.shutdownTimeoutMs,
   });
 
+  // The sign-in service. Its stand-in password hash, which equalizes the time of an unknown email
+  // (TD-026), is made before the server listens, so no request pays for it.
+  const userService = createUserService({ auditLog: createAuditLog(logger) });
+  await userService.prepareSignIn();
+  const authService = createAuthService({ userService, session: config.session });
+
   // Later milestones register their startup and shutdown hooks on `hooks` before the start,
   // using the validated `config`.
   await startServer({
@@ -51,5 +61,7 @@ if (config) {
     logger,
     process,
     exit,
+    registerRoutes: (groups, protections) =>
+      registerAuthRoutes(groups, protections, { authService, logger }),
   });
 }

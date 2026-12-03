@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import {
   createSettingService,
   type InitialSetting,
@@ -5,9 +6,13 @@ import {
 } from '#modules/settings/settings.service';
 import { userRepository, type UserStore } from '#modules/users/users.repository';
 import type { ErrorDetail } from '#utils/application-error';
-import { ValidationFailedError } from '#utils/application-error';
+import {
+  InvalidCredentialsError,
+  SignInTemporarilyBlockedError,
+  ValidationFailedError,
+} from '#utils/application-error';
 import type { AuditLog } from '#utils/audit-log';
-import { checkPasswordPolicy, hashPassword } from '#utils/password-protection';
+import { checkPasswordPolicy, hashPassword, verifyPassword } from '#utils/password-protection';
 
 /** What the owner gives to create the account and the settings. */
 export interface NewOwner extends InitialSetting {
@@ -45,17 +50,48 @@ export class PasswordResetIncompleteError extends Error {
   }
 }
 
+/**
+ * The account block of TD-027: after this many consecutive failed sign-ins the account is blocked
+ * for this long. They are fixed values of the policy and not configuration, so no environment
+ * setting can weaken them by mistake. The per-client rate limit is the separate, configured limit.
+ */
+export const SIGN_IN_ATTEMPT_LIMITS = {
+  /** The failed attempt that sets the block. The next attempt inside the block is refused. */
+  maxConsecutiveFailures: 5,
+  blockSeconds: 15 * 60,
+} as const;
+
+export interface SignInAttemptLimits {
+  readonly maxConsecutiveFailures: number;
+  readonly blockSeconds: number;
+}
+
+/** What sign-in asks for. Both values are used exactly as the client sent them, apart from the email's trim. */
+export interface SignInCredentials {
+  email: string;
+  /** Used to verify and dropped. Never stored, logged, or returned. */
+  password: string;
+}
+
+/** The Admin whose credentials were right: only what a response may show comes out of the service. */
+export interface AuthenticatedUser {
+  readonly _id: { toString(): string };
+  readonly email: string;
+}
+
 export interface UserServiceDependencies {
   users?: UserStore;
   settings?: SettingService;
   auditLog: AuditLog;
+  /** The account block. Defaults to `SIGN_IN_ATTEMPT_LIMITS`. */
+  signInLimits?: SignInAttemptLimits;
   /** The clock, replaceable in tests. */
   now?: () => Date;
 }
 
 /**
- * The service of the single User. At this milestone it holds the two operations of the operations
- * tool (M4.4, TD-034); sign-in and password change arrive in Phase 5.
+ * The service of the single User. It holds the two operations of the operations tool (M4.4,
+ * TD-034) and the User's side of sign-in (M5.2). Password change arrives with M5.4.
  *
  * Both operations are safe to run twice: a repeated creation is refused with nothing changed, and
  * a repeated reset only sets the next password. No transaction exists (ADR-24), so each operation
@@ -67,8 +103,34 @@ export function createUserService(dependencies: UserServiceDependencies) {
     users = userRepository,
     settings = createSettingService(),
     auditLog,
+    signInLimits = SIGN_IN_ATTEMPT_LIMITS,
     now = () => new Date(),
   } = dependencies;
+
+  /**
+   * The stand-in for a User who does not exist (AUTH-01, TD-026). Verifying a password against it
+   * costs what verifying against a real hash costs, because it is made with the current parameters,
+   * so an unknown email takes as long as a wrong password. It is made from random bytes that nobody
+   * holds, so no password can match it. It is made the first time it is needed and then kept, and
+   * `prepareSignIn` makes it at startup, so the first unknown email after a start is not slower than
+   * the rest. A service that never signs in, such as the one of the operations tool, never makes
+   * it. A failure to make it is not kept: the next sign-in tries again.
+   */
+  let dummyHash: Promise<string> | undefined;
+  const startDummyHash = (): Promise<string> => {
+    const made = hashPassword(randomBytes(32).toString('base64'));
+    made.catch(() => undefined);
+    return made;
+  };
+  const dummyPasswordHash = async (): Promise<string> => {
+    dummyHash ??= startDummyHash();
+    try {
+      return await dummyHash;
+    } catch {
+      dummyHash = startDummyHash();
+      return dummyHash;
+    }
+  };
 
   const setupState = async (): Promise<OwnerSetupState> => ({
     userExists: (await users.read()) !== null,
@@ -127,6 +189,88 @@ export function createUserService(dependencies: UserServiceDependencies) {
       await users.create(newUser);
       auditLog.ownerCreated();
       return { outcome: 'created' };
+    },
+
+    /**
+     * Makes the stand-in hash of `authenticate` now. The server calls it before it listens, so no
+     * request pays for it. Safe to call more than once.
+     */
+    async prepareSignIn(): Promise<void> {
+      await dummyPasswordHash();
+    },
+
+    /**
+     * AUTH-01 (M5.2): checks the credentials of a sign-in. The steps follow
+     * ARCHITECTURE_DESIGN.md Section 9.2 (the per-client rate limit of step 2 is applied by the
+     * route, before this runs; the credentials of step 6 are issued by the auth service, after this):
+     *
+     * 1. The User is read by email, ignoring letter case. When there is none, a password is still
+     *    verified, against a stand-in hash, and the failure is the same as for a wrong password.
+     * 2. When the User is blocked (`lockedUntil` in the future), the attempt is refused with the
+     *    time left. The password is not checked, so a correct password cannot end a block, and the
+     *    attempt is not counted again.
+     * 3. The password is verified by the Argon2id module, in constant time.
+     * 4. A wrong password adds one failed attempt. The attempt that reaches the limit sets the block.
+     *    Its answer is still the generic failure: the next attempt is the one that is refused.
+     *    The count is kept when a block ends, so one more failure blocks again at once. That gives
+     *    a guesser one attempt per block, and the Admin who mistypes once more waits again.
+     * 5. A right password clears the count and the block and replaces a hash made with weaker
+     *    parameters (TD-026).
+     *
+     * Every refusal that is not a block is `InvalidCredentialsError`, and nothing in it, or in what
+     * is logged, says whether the email exists.
+     *
+     * `requestAuditLog` is the request's own audit log, so the entries carry the request
+     * identifier. Without one, the service's log is used. The success entry is not written here:
+     * a sign-in succeeds only when the credentials have been issued as well.
+     *
+     * @throws InvalidCredentialsError for an unknown email or a wrong password.
+     * @throws SignInTemporarilyBlockedError while the User is blocked.
+     */
+    async authenticate(
+      { email, password }: SignInCredentials,
+      requestAuditLog: AuditLog = auditLog,
+    ): Promise<AuthenticatedUser> {
+      const at = now();
+
+      const found = await users.findByEmailForAuthentication(email);
+      if (found === null) {
+        await verifyPassword(await dummyPasswordHash(), password);
+        requestAuditLog.signInFailed();
+        throw new InvalidCredentialsError();
+      }
+
+      if (found.lockedUntil !== undefined && found.lockedUntil.getTime() > at.getTime()) {
+        const retryAfterSeconds = Math.max(
+          1,
+          Math.ceil((found.lockedUntil.getTime() - at.getTime()) / 1000),
+        );
+        requestAuditLog.signInBlocked({ retryAfterSeconds });
+        throw new SignInTemporarilyBlockedError(retryAfterSeconds);
+      }
+
+      const verification = await verifyPassword(found.passwordHash, password);
+      if (!verification.isValid) {
+        const updated = await users.recordFailedAttempt(at);
+        requestAuditLog.signInFailed();
+        if (updated !== null && updated.failedSignInCount >= signInLimits.maxConsecutiveFailures) {
+          await users.setBlockTime(new Date(at.getTime() + signInLimits.blockSeconds * 1000));
+          requestAuditLog.signInBlocked({ retryAfterSeconds: signInLimits.blockSeconds });
+        }
+        throw new InvalidCredentialsError();
+      }
+
+      await users.clearFailedAttempts();
+      if (verification.needsRehash) {
+        try {
+          await users.upgradePasswordHash(found.passwordHash, await hashPassword(password));
+        } catch {
+          // The Admin is signed in whatever happens here: the old hash still works, and the
+          // next sign-in tries again. A database that is really down fails the next step anyway.
+        }
+      }
+
+      return { _id: found._id, email: found.email };
     },
 
     /**

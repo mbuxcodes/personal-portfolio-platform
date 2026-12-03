@@ -311,3 +311,66 @@ describe('translateDataErrors', () => {
     await expect(translateDataErrors(() => Promise.reject(error))).rejects.toBe(error);
   });
 });
+
+describe('translateDataError: a database that cannot be reached (M5.2)', () => {
+  const unreachable: [string, () => unknown][] = [
+    [
+      'a network failure',
+      () => new mongoose.mongo.MongoNetworkError('connect ECONNREFUSED 10.0.0.9:27017'),
+    ],
+    ['a network timeout', () => new mongoose.mongo.MongoNetworkTimeoutError('socket timed out')],
+    [
+      'a failed server selection',
+      () =>
+        new mongoose.mongo.MongoServerSelectionError(
+          'no servers at db.internal:27017',
+          {} as never,
+        ),
+    ],
+    [
+      'a connection that was never opened',
+      () => new mongoose.mongo.MongoNotConnectedError('Client must be connected'),
+    ],
+    ['a closed topology', () => new mongoose.mongo.MongoTopologyClosedError()],
+    ['an operation time limit', () => new mongoose.mongo.MongoOperationTimeoutError('Timed out')],
+    [
+      'the library’s buffering timeout',
+      () => new mongoose.Error('Operation `users.findOne()` buffering timed out after 10000ms'),
+    ],
+  ];
+
+  it.each(unreachable)('turns %s into 503 SERVICE_UNAVAILABLE', (_name, create) => {
+    const translated = translateDataError(create());
+
+    expect(translated).toBeInstanceOf(ApplicationError);
+    expect(translated).toMatchObject({
+      status: 503,
+      code: 'SERVICE_UNAVAILABLE',
+      logLevel: 'error',
+    });
+  });
+
+  it('keeps the kind of failure as the cause, and never the servers it names', () => {
+    const translated = translateDataError(
+      new mongoose.mongo.MongoServerSelectionError('no servers at db.internal:27017', {} as never),
+    ) as ApplicationError;
+
+    expect(String(translated.cause)).toContain('MongoServerSelectionError');
+    expect(String(translated.cause)).not.toContain('db.internal');
+  });
+
+  it('leaves other failures as defects', () => {
+    const defect = new Error('something else');
+
+    expect(translateDataError(defect)).toBe(defect);
+    expect(translateDataError(new mongoose.Error('a different library error'))).not.toBeInstanceOf(
+      ApplicationError,
+    );
+  });
+
+  it('reaches the caller through translateDataErrors', async () => {
+    await expect(
+      translateDataErrors(() => Promise.reject(new mongoose.mongo.MongoNetworkError('down'))),
+    ).rejects.toMatchObject({ status: 503, code: 'SERVICE_UNAVAILABLE' });
+  });
+});

@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import {
   ApplicationError,
   InternalError,
+  ServiceUnavailableError,
   VALIDATION_DETAIL_CODES,
   ValidationFailedError,
   type ErrorDetail,
@@ -60,6 +61,32 @@ const isDuplicateKeyError = (error: unknown): error is DuplicateKeyFailure =>
   error !== null &&
   'code' in error &&
   error.code === DUPLICATE_KEY_CODE;
+
+/**
+ * The failures that mean "the database cannot be reached right now" (ARCHITECTURE_DESIGN.md Section
+ * 12.2): the connection dropped or was refused (`MongoNetworkError`, which includes its timeout and
+ * pool-cleared forms), no server could be selected in time (`MongoServerSelectionError` and the
+ * library's own form of it), the connection was closed or never opened (`MongoNotConnectedError`,
+ * `MongoTopologyClosedError`), a command waited too long for a connection (the library's buffering
+ * timeout), or an operation exceeded its time limit (`MongoOperationTimeoutError`). None of them is
+ * a defect in the request or in the code, and a retry may succeed.
+ */
+const UNREACHABLE_ERROR_CLASSES = [
+  mongoose.mongo.MongoNetworkError,
+  mongoose.mongo.MongoServerSelectionError,
+  mongoose.mongo.MongoNotConnectedError,
+  mongoose.mongo.MongoTopologyClosedError,
+  mongoose.mongo.MongoOperationTimeoutError,
+  mongoose.Error.MongooseServerSelectionError,
+] as const;
+
+/** The library's own error for a command that waited for a connection that never came. */
+const BUFFERING_TIMEOUT = /buffering timed out/i;
+
+function isDatabaseUnreachable(error: unknown): boolean {
+  if (UNREACHABLE_ERROR_CLASSES.some((errorClass) => error instanceof errorClass)) return true;
+  return error instanceof mongoose.Error && BUFFERING_TIMEOUT.test(error.message);
+}
 
 const isDetailCode = (value: string): value is ValidationDetailCode =>
   (VALIDATION_DETAIL_CODES as readonly string[]).includes(value);
@@ -139,6 +166,15 @@ function translateDuplicateKey(
   return new InternalError({ cause: conflict.cause });
 }
 
+/**
+ * A cause that is safe to log for an unreachable database. The driver's own message names the
+ * servers it tried, which is connection detail, so only the kind of failure is kept.
+ */
+const unreachableCause = (error: unknown): Error =>
+  new Error(
+    `The database could not be reached (${error instanceof Error ? error.name : 'unknown'})`,
+  );
+
 function translateValidation(failure: ValidationFailure): ValidationFailedError {
   const details = new Map<string, ErrorDetail>();
 
@@ -161,12 +197,14 @@ function translateValidation(failure: ValidationFailure): ValidationFailedError 
  * - A duplicate key failure becomes the error `onDuplicate` chooses. Without it, it is an
  *   `InternalError`, because the API gives clients no other duplicate (see `DataErrorOptions`).
  * - A schema validation failure becomes a `ValidationFailedError` that names every field.
+ * - A database that is unreachable at runtime (see `isDatabaseUnreachable`) becomes a
+ *   `ServiceUnavailableError`: `503 SERVICE_UNAVAILABLE`, logged at error level by the central
+ *   error handler (`ARCHITECTURE_DESIGN.md` Section 12.2, Milestone 5.2). Its cause names the kind
+ *   of failure and never the servers.
  * - An error that is already an `ApplicationError` is returned as it is.
  * - Every other failure is returned unchanged, so the central error handler reports it as
  *   `INTERNAL_ERROR`. That covers a strictness failure, a cast failure, and a bulk write, which
- *   are defects, and a database that is unreachable at runtime. The mapping of that last case to
- *   `503 SERVICE_UNAVAILABLE` (`ARCHITECTURE_DESIGN.md` Section 12.2) belongs to Milestone 5.2,
- *   the first request path that reaches the database. It is not part of Milestone 4.1.
+ *   are defects.
  *
  * The result carries a `cause` that names the fields and never the rejected values.
  */
@@ -174,6 +212,9 @@ export function translateDataError(error: unknown, options: DataErrorOptions = {
   if (error instanceof ApplicationError) return error;
   if (isDuplicateKeyError(error)) return translateDuplicateKey(error, options);
   if (error instanceof mongoose.Error.ValidationError) return translateValidation(error);
+  if (isDatabaseUnreachable(error)) {
+    return new ServiceUnavailableError({ cause: unreachableCause(error) });
+  }
   return error;
 }
 
