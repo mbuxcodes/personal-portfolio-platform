@@ -74,9 +74,9 @@ function retryAfterOf(request: unknown, windowSeconds: number): number {
 /**
  * Every limiter of TD-027, built from configuration.
  *
- * The first three are the route-group limits that step 3 applies to every request. The last four
- * are the stricter limits for single endpoints. Routes attach them when they are built: sign-in
- * and renewal in Phase 5, contact in Phase 10, upload in Phase 9. They are handed to routes through
+ * The first three are the route-group limits that step 3 applies to every request. The last five
+ * are the stricter limits for single endpoints. Routes attach them when they are built: sign-in,
+ * renewal and password change in Phase 5, contact in Phase 10, upload in Phase 9. They are handed to routes through
  * `RouteProtections`, so no route builds its own limiter or its own number.
  */
 export interface RateLimiters {
@@ -89,6 +89,7 @@ export interface RateLimiters {
   contact: RequestHandler;
   signIn: RequestHandler;
   renewal: RequestHandler;
+  password: RequestHandler;
   upload: RequestHandler;
 }
 
@@ -104,6 +105,7 @@ export function createRateLimiters(rateLimits: RateLimitsConfig, logger: Logger)
     contact: make('contact', rateLimits.contact),
     signIn: make('sign_in', rateLimits.signIn),
     renewal: make('renewal', rateLimits.renewal),
+    password: make('password', rateLimits.password),
     upload: make('upload', rateLimits.upload),
   };
 }

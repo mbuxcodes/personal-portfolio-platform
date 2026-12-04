@@ -18,6 +18,7 @@ describe('audit log', () => {
       sessionRefused: 'session_refused',
       sessionEnded: 'session_ended',
       passwordChanged: 'password_changed',
+      passwordChangeRefused: 'password_change_refused',
       adminChange: 'admin_change',
       ownerCreated: 'owner_created',
       passwordReset: 'password_reset',
@@ -48,13 +49,9 @@ describe('audit log', () => {
       event: 'sign_in_failed',
       category: 'security',
     });
-    expect(Object.keys(entries[0] ?? {}).sort()).toEqual([
-      'category',
-      'event',
-      'level',
-      'requestId',
-      'time',
-    ]);
+    // The entry has the fields of every other security entry and nothing more.
+    audit.passwordChanged();
+    expect(Object.keys(entries[0] ?? {}).sort()).toEqual(Object.keys(entries[1] ?? {}).sort());
   });
 
   it('logs a block at warning level, with how long it lasts when known', () => {
@@ -94,6 +91,22 @@ describe('audit log', () => {
       event: 'password_changed',
       category: 'security',
     });
+  });
+
+  it('logs a refused password change at warn level, with nothing about the request', () => {
+    const { audit, entries } = setup();
+
+    audit.passwordChangeRefused();
+
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      level: 'warn',
+      event: 'password_change_refused',
+      category: 'security',
+    });
+    // It has the fields of every other security entry and nothing more.
+    audit.passwordChanged();
+    expect(Object.keys(entries[0] ?? {}).sort()).toEqual(Object.keys(entries[1] ?? {}).sort());
   });
 
   it('logs an admin change with the action, the resource type, and the identifier', () => {

@@ -201,15 +201,22 @@ sequenceDiagram
 - AUTH-02 changes the session and is carried by a cookie, so it is protected against cross-site requests like every data-changing request (Section 16): another origin, a missing origin, or a fetch-site value other than `same-origin` answers `403 FORBIDDEN`, and nothing is issued. The check comes before the renewal credential is read. The per-client renewal limit (`429 TOO_MANY_REQUESTS`) counts every request to the endpoint, including refused ones.
 - The responses of AUTH-02 and AUTH-04, success and failure, carry `Cache-Control: no-store`.
 
+**How sign-out and password change answer (M5.4)**
+
+- AUTH-03 (`POST /auth/logout`) answers `204` with no body and clears both cookies, whatever the request carried: no credential, a credential that is not authentic, one that has ended, or a valid one. The response is the same in every case, so it says nothing about whether a session existed. A request from another origin, with no origin, or with a fetch-site value other than `same-origin` answers `403 FORBIDDEN` first, clears nothing and ends nothing (Section 16).
+- AUTH-03 ends the sessions only when the request's access credential proves one (the check of Section 5.1 for an admin request). Every other request changes nothing, so a visitor cannot sign the Admin out. Ending the session moves the validity moment to now, so every copy of every credential issued before that second stops working at once, the renewal credential included, on every device (`ARCHITECTURE_DESIGN.md` A-14). The cost is the boundary of Section 5.1: a credential issued in the same second as the sign-out is not refused.
+- The renewal credential is sent to the renewal address only, so sign-out cannot use it. A client whose access credential has ended calls AUTH-02 first and then AUTH-03.
+- AUTH-05 (`PUT /auth/password`) is a session route: the per-client password limit (`429 TOO_MANY_REQUESTS`) counts every request first, then `401 UNAUTHENTICATED` or `401 SESSION_EXPIRED`, then `403 FORBIDDEN` for a cross-site request, then validation. Every response, success and failure, carries `Cache-Control: no-store`.
+
 ### 5.2 Endpoint catalog
 
 | ID      | Method and URL       | Purpose                                 | Auth                | Request                                | Success                                   | Errors                                                               | Notes                                                                        |
 | ------- | -------------------- | --------------------------------------- | ------------------- | -------------------------------------- | ----------------------------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
 | AUTH-01 | `POST /auth/login`   | Sign in the Admin                       | Public              | Body: `email`, `password`              | `200` Item (user) and session credentials | CP, CW, `401 INVALID_CREDENTIALS`, `429 SIGN_IN_TEMPORARILY_BLOCKED` | FR-AUTH-002 to 004. One general failure message for any wrong credential.    |
 | AUTH-02 | `POST /auth/refresh` | Renew the session without a new sign-in | Session credentials | None                                   | `204`, renewed credentials                | CP, `401 SESSION_EXPIRED`, `403 FORBIDDEN`                           | FR-AUTH-005. Fails once the inactivity limit or maximum duration is reached. |
-| AUTH-03 | `POST /auth/logout`  | End the session                         | Public              | None                                   | `204`, credentials cleared                | CP                                                                   | FR-AUTH-007. Always succeeds, even if no session exists.                     |
+| AUTH-03 | `POST /auth/logout`  | End the session                         | Session credentials | None                                   | `204`, credentials cleared                | CP, `403 FORBIDDEN`                                                  | FR-AUTH-007. Always answers `204` and clears the cookies, even if no session exists. Ends the sessions only when the access credential proves one. See Section 5.1. |
 | AUTH-04 | `GET /auth/me`       | Return the signed-in Admin              | Admin               | None                                   | `200` Item (user)                         | CA                                                                   | Lets the Admin CMS check whether a session is active.                        |
-| AUTH-05 | `PUT /auth/password` | Change the Admin's password             | Admin               | Body: `currentPassword`, `newPassword` | `204`                                     | CA, CW, `422 VALIDATION_FAILED`                                      | FR-AUTH-009. See notes below.                                                |
+| AUTH-05 | `PUT /auth/password` | Change the Admin's password             | Admin               | Body: `currentPassword`, `newPassword` | `204`                                     | CA, CW, `422 VALIDATION_FAILED`                                      | FR-AUTH-009. Returns new credentials for the requesting session. See Section 5.5. |
 
 ### 5.3 AUTH-01 Login
 
@@ -317,7 +324,9 @@ The response never includes password data, attempt counters, or block informatio
 
 **Notes**
 
-- Returns `204` with no body.
+- Returns `204` with no body, and sets both session cookies again (Section 5.1). The new credentials begin a session of their own: the maximum session length counts from the change.
+- A wrong current password, a new password under 12 characters, and a new password equal to the current one are `422 VALIDATION_FAILED` with the detail codes above, one detail per problem and all of them in one response where they apply together. `PASSWORD_UNCHANGED` is only answered when the current password is right. Nothing is stored and no session ends in any of these cases.
+- A malformed body is `400 MALFORMED_REQUEST`, a body that is not JSON is `415 UNSUPPORTED_CONTENT_TYPE`, and a missing, empty, non-text, or unknown field is `422` with the field named. No response repeats a password.
 - The new password is required at the next sign-in (FR-AUTH-009). Every other session ends, so a client on another device receives `SESSION_EXPIRED` on its next request and must handle it. The session that changed the password receives new credentials with the response and continues (`DATABASE_DESIGN.md` C-9, closed by G-D3).
 
 ---
@@ -1519,6 +1528,7 @@ Rate limiting protects the platform from accidental overload and deliberate abus
 | **Contact submission** (PUB-MSG-01) | Spam and abuse (FR-CONTACT-008)    | Strict limit per client, plus checks for automated submissions                             | Low. For example a handful of submissions per hour |
 | **Sign-in** (AUTH-01)               | Guessing credentials (FR-AUTH-004) | Strict per client, combined with a temporary block after repeated failures for the account | Very low for failures                              |
 | **Session renewal** (AUTH-02)       | Abuse of renewal                   | Moderate                                                                                   | Moderate                                           |
+| **Password change** (AUTH-05)       | Guessing the current password      | Strict per client, counting every request                                                  | Low                                                |
 | **Admin endpoints**                 | Runaway clients                    | Moderate. A single Admin rarely approaches limits                                          | Moderate                                           |
 | **Image upload**                    | Storage abuse                      | Lower than other admin endpoints                                                           | Low to moderate                                    |
 

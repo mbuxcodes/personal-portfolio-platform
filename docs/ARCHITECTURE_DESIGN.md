@@ -563,15 +563,15 @@ Active editing therefore continues without interruption, while an idle or very o
 ### 9.4 Sign-out
 
 1. Credentials are cleared from the browser.
-2. `sessionsValidFrom` moves to the current time, so any copy of an earlier credential can no longer be used.
+2. When the request carries an access credential that proves a session, `sessionsValidFrom` moves to the current time, so any copy of an earlier credential can no longer be used. A request that proves no session changes nothing, because the endpoint is open to every visitor and must not let one end the Admin's sessions.
 
-Because there is one Admin, this ends the session on every device. See Section 26, A-14.
+The answer is the same with or without a session. Because there is one Admin, this ends the session on every device. See Section 26, A-14.
 
 ### 9.5 Password change
 
 1. The service checks the current password and the new password's rules (FR-VAL-013).
 2. It stores the new protected password and moves `sessionsValidFrom` forward, ending all existing sessions.
-3. The request's own session receives freshly issued credentials, so the Admin continues working. Other devices receive `SESSION_EXPIRED`.
+3. The request's own session receives freshly issued credentials, so the Admin continues working. They begin a session of their own, because the session start is held only in the renewal credential, which this request does not carry. Other devices receive `SESSION_EXPIRED`.
 
 This settles `DATABASE_DESIGN.md` C-9 and the note in `API_DESIGN.md` Section 5.5.
 

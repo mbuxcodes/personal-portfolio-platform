@@ -63,6 +63,8 @@ function buildApp(extra?: (groups: RouteGroups) => void) {
   const userService = {
     authenticate: () => Promise.reject(new Error('not used')),
     findSessionUser: () => Promise.resolve(null),
+    endSessions: () => Promise.reject(new Error('not used')),
+    changePassword: () => Promise.reject(new Error('not used')),
   };
   const authService = createAuthService({ userService, session: SESSION });
   const app = createApp({

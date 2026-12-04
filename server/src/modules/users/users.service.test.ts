@@ -1,10 +1,11 @@
-import { describe, expect, it, vi } from 'vitest';
-import { ValidationFailedError } from '#utils/application-error';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { SessionExpiredError, ValidationFailedError } from '#utils/application-error';
 import { createAuditLog } from '#utils/audit-log';
-import { verifyPassword } from '#utils/password-protection';
+import { hashPassword, verifyPassword } from '#utils/password-protection';
 import type { UserRecord, UserStore } from '#modules/users/users.repository';
 import {
   createUserService,
+  PasswordChangeIncompleteError,
   PasswordResetIncompleteError,
   type UserServiceDependencies,
 } from '#modules/users/users.service';
@@ -270,5 +271,212 @@ describe('User service: findSessionUser', () => {
 
     expect(await service.findSessionUser(ADMIN_ID)).not.toBeNull();
     expect(calls).toEqual([]);
+  });
+});
+
+describe('User service: endSessions', () => {
+  it('moves the validity moment to the given time and nothing else', async () => {
+    const { service, users, calls, now } = setup();
+
+    await service.endSessions(now);
+
+    expect(users.moveSessionValidityMoment).toHaveBeenCalledExactlyOnceWith(now);
+    expect(calls).toEqual(['users.moveSessionValidityMoment']);
+  });
+
+  it('lets a failure travel up, so the caller does not claim the sessions ended', async () => {
+    const { service, now } = setup({
+      users: { moveSessionValidityMoment: vi.fn().mockRejectedValue(new Error('connection lost')) },
+    });
+
+    await expect(service.endSessions(now)).rejects.toThrow('connection lost');
+  });
+});
+
+describe('User service: changePassword', () => {
+  const ADMIN_ID = '000000000000000000000001';
+  const owner = { _id: { toString: () => ADMIN_ID }, email: OWNER.email } as unknown as UserRecord;
+  const MOVED = {
+    sessionsValidFrom: new Date('2026-12-01T10:00:00.000Z'),
+  } as unknown as UserRecord;
+  const change = { currentPassword: PASSWORD, newPassword: NEW_PASSWORD };
+  let currentHash = '';
+
+  beforeAll(async () => {
+    currentHash = await hashPassword(PASSWORD);
+  });
+
+  const withOwner = (overrides: Partial<UserStore> = {}) =>
+    setup({
+      users: {
+        read: vi.fn().mockResolvedValue(owner),
+        findByEmailForAuthentication: vi
+          .fn()
+          .mockImplementation(async () => ({ passwordHash: currentHash })),
+        moveSessionValidityMoment: vi.fn().mockResolvedValue(MOVED),
+        ...overrides,
+      },
+    });
+
+  const writes = (calls: string[]) =>
+    calls.filter(
+      (name) => name === 'users.changePasswordData' || name === 'users.moveSessionValidityMoment',
+    );
+
+  it('stores the new password first, then moves the validity moment to the given time, and returns the stored moment', async () => {
+    const order: string[] = [];
+    const { service, users, now } = withOwner({
+      changePasswordData: vi.fn().mockImplementation(async () => {
+        order.push('password');
+        return owner;
+      }),
+      moveSessionValidityMoment: vi.fn().mockImplementation(async () => {
+        order.push('moment');
+        return MOVED;
+      }),
+    });
+
+    const moment = await service.changePassword(ADMIN_ID, change, now);
+
+    expect(order).toEqual(['password', 'moment']);
+    expect(users.moveSessionValidityMoment).toHaveBeenCalledExactlyOnceWith(now);
+    expect(moment).toEqual(MOVED.sessionsValidFrom);
+  });
+
+  it('stores only the protected form, which verifies against the new password and never the plain one', async () => {
+    const { service, users, now } = withOwner();
+
+    await service.changePassword(ADMIN_ID, change, now);
+
+    const stored = vi.mocked(users.changePasswordData).mock.calls[0]?.[0] ?? '';
+    expect(stored).toMatch(/^\$argon2id\$/);
+    expect(stored).not.toContain(NEW_PASSWORD);
+    expect((await verifyPassword(stored, NEW_PASSWORD)).isValid).toBe(true);
+  });
+
+  it('writes nothing, and logs the refusal, when the current password is wrong', async () => {
+    const { service, calls, now, events } = withOwner();
+
+    const failure = await service
+      .changePassword(
+        ADMIN_ID,
+        { currentPassword: 'wrong-password-123', newPassword: NEW_PASSWORD },
+        now,
+      )
+      .catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(ValidationFailedError);
+    expect((failure as ValidationFailedError).details).toEqual([
+      {
+        field: 'currentPassword',
+        code: 'INCORRECT',
+        message: 'The current password is incorrect.',
+      },
+    ]);
+    expect(writes(calls)).toEqual([]);
+    expect(events()).toEqual(['password_change_refused']);
+  });
+
+  it('writes nothing, and logs nothing, for a weak or an unchanged new password', async () => {
+    for (const [newPassword, code] of [
+      ['short', 'PASSWORD_TOO_WEAK'],
+      [PASSWORD, 'PASSWORD_UNCHANGED'],
+    ] as const) {
+      const { service, calls, now, events } = withOwner();
+
+      const failure = await service
+        .changePassword(ADMIN_ID, { currentPassword: PASSWORD, newPassword }, now)
+        .catch((error: unknown) => error);
+
+      expect((failure as ValidationFailedError).details?.map((detail) => detail.code)).toEqual([
+        code,
+      ]);
+      expect(writes(calls)).toEqual([]);
+      expect(events()).toEqual([]);
+    }
+  });
+
+  it('names a wrong current password and a weak new one together, and not UNCHANGED against a wrong current password', async () => {
+    const { service, now } = withOwner();
+
+    const both = await service
+      .changePassword(
+        ADMIN_ID,
+        { currentPassword: 'wrong-password-123', newPassword: 'short' },
+        now,
+      )
+      .catch((error: unknown) => error);
+    const notUnchanged = await service
+      .changePassword(
+        ADMIN_ID,
+        { currentPassword: 'wrong-password-123', newPassword: PASSWORD },
+        now,
+      )
+      .catch((error: unknown) => error);
+
+    expect((both as ValidationFailedError).details?.map((detail) => detail.code)).toEqual([
+      'INCORRECT',
+      'PASSWORD_TOO_WEAK',
+    ]);
+    expect((notUnchanged as ValidationFailedError).details?.map((detail) => detail.code)).toEqual([
+      'INCORRECT',
+    ]);
+  });
+
+  it('says the session is over, and writes nothing, when the owner is missing or is not the Admin of the session', async () => {
+    const missing = setup();
+    const stranger = withOwner();
+
+    await expect(
+      missing.service.changePassword(ADMIN_ID, change, missing.now),
+    ).rejects.toBeInstanceOf(SessionExpiredError);
+    await expect(
+      stranger.service.changePassword('ffffffffffffffffffffffff', change, stranger.now),
+    ).rejects.toBeInstanceOf(SessionExpiredError);
+    expect(writes(missing.calls)).toEqual([]);
+    expect(writes(stranger.calls)).toEqual([]);
+  });
+
+  it('says the session is over when the owner disappears during the change', async () => {
+    const { service, users, now } = withOwner({
+      changePasswordData: vi.fn().mockResolvedValue(null),
+    });
+
+    await expect(service.changePassword(ADMIN_ID, change, now)).rejects.toBeInstanceOf(
+      SessionExpiredError,
+    );
+    expect(users.moveSessionValidityMoment).not.toHaveBeenCalled();
+  });
+
+  it('says so, with the cause and no password in it, when the sessions could not be ended after the change', async () => {
+    const { service, now } = withOwner({
+      moveSessionValidityMoment: vi.fn().mockRejectedValue(new Error('connection lost')),
+    });
+
+    const failure = await service
+      .changePassword(ADMIN_ID, change, now)
+      .catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(PasswordChangeIncompleteError);
+    expect((failure as Error).cause).toEqual(new Error('connection lost'));
+    expect((failure as Error).message).not.toContain(NEW_PASSWORD);
+    expect((failure as Error).message).not.toContain(PASSWORD);
+  });
+
+  it('lets a failure of the password write itself pass unchanged: nothing was changed yet', async () => {
+    const { service, users, now } = withOwner({
+      changePasswordData: vi.fn().mockRejectedValue(new Error('connection lost')),
+    });
+
+    await expect(service.changePassword(ADMIN_ID, change, now)).rejects.toThrow('connection lost');
+    expect(users.moveSessionValidityMoment).not.toHaveBeenCalled();
+  });
+
+  it('does not clear the failed sign-in count: the Admin proved nothing about a guesser', async () => {
+    const { service, users, now } = withOwner();
+
+    await service.changePassword(ADMIN_ID, change, now);
+
+    expect(users.clearFailedAttempts).not.toHaveBeenCalled();
   });
 });

@@ -8,6 +8,7 @@ import { userRepository, type UserStore } from '#modules/users/users.repository'
 import type { ErrorDetail } from '#utils/application-error';
 import {
   InvalidCredentialsError,
+  SessionExpiredError,
   SignInTemporarilyBlockedError,
   ValidationFailedError,
 } from '#utils/application-error';
@@ -48,6 +49,26 @@ export class PasswordResetIncompleteError extends Error {
     super('The password was changed, but the reset did not finish', { cause });
     this.name = 'PasswordResetIncompleteError';
   }
+}
+
+/**
+ * Thrown when the new password was stored but the step that ends the other sessions failed, so
+ * sessions that began before the change may still be valid. The step that failed is the `cause`.
+ * The Admin is told that the request failed, and changing the password again finishes the job.
+ */
+export class PasswordChangeIncompleteError extends Error {
+  constructor(cause: unknown) {
+    super('The password was changed, but the other sessions were not ended', { cause });
+    this.name = 'PasswordChangeIncompleteError';
+  }
+}
+
+/** What a password change asks for. Both values are used exactly as typed. */
+export interface PasswordChange {
+  /** Used to verify and dropped. Never stored, logged, or returned. */
+  currentPassword: string;
+  /** Used once to make the protected form. Never stored, logged, or returned. */
+  newPassword: string;
 }
 
 /**
@@ -102,7 +123,8 @@ export interface UserServiceDependencies {
 /**
  * The service of the single User. It holds the two operations of the operations tool (M4.4,
  * TD-034), the User's side of sign-in (M5.2), and the lookup of the session checks (M5.3).
- * Password change arrives with M5.4.
+ * Password change and the validity-moment move of sign-out
+ * are M5.4.
  *
  * Both operations are safe to run twice: a repeated creation is refused with nothing changed, and
  * a repeated reset only sets the next password. No transaction exists (ADR-24), so each operation
@@ -294,6 +316,86 @@ export function createUserService(dependencies: UserServiceDependencies) {
       const owner = await users.read();
       if (owner === null || owner._id.toString() !== adminId) return null;
       return { _id: owner._id, email: owner.email, sessionsValidFrom: owner.sessionsValidFrom };
+    },
+
+    /**
+     * Ends every session that began before `at` (AUTH-03, ARCHITECTURE_DESIGN.md Section 9.4) by
+     * moving the validity moment to `at`. The repository only moves it forward, so a repeated call,
+     * or a call with an earlier time, ends nothing that was still valid and revives nothing.
+     */
+    async endSessions(at: Date): Promise<void> {
+      await users.moveSessionValidityMoment(at);
+    },
+
+    /**
+     * AUTH-05 (M5.4, ARCHITECTURE_DESIGN.md Section 9.5). Checks the current password, checks the
+     * new one against the policy, stores it, and moves the validity moment to `at`, which ends every
+     * session that began before it.
+     *
+     * 1. The Admin the session names must be the owner. The session guard has just checked that, so
+     *    a mismatch means the owner is gone, and the session is over.
+     * 2. The current password is verified by the Argon2id module in constant time. The new password
+     *    is checked for length (`PASSWORD_TOO_WEAK`) whatever the answer, so one answer names every
+     *    problem. Whether it equals the current password (`PASSWORD_UNCHANGED`) is only asked when
+     *    the current password is right, because it is compared against the stored hash.
+     * 3. Nothing is written until every check has passed.
+     * 4. The new password is stored first, then the validity moment is moved, taken after the
+     *    password is stored so that no sign-in with the old password can begin after the change and
+     *    outlive it. That is the order of the reset (M4.4). No transaction exists (ADR-24): when the
+     *    second step fails, the failure is `PasswordChangeIncompleteError` and nothing is claimed.
+     *
+     * `requestAuditLog` is the request's own audit log, so the entry carries the request identifier.
+     *
+     * Returns the stored validity moment, which may be later than `at` when another change or
+     * another server's clock got there first. The caller issues the requesting session's new
+     * credentials no earlier than it, so they are never refused as issued before it.
+     *
+     * @throws SessionExpiredError when the Admin does not exist.
+     * @throws ValidationFailedError with `INCORRECT`, `PASSWORD_TOO_WEAK`, or `PASSWORD_UNCHANGED`.
+     * @throws PasswordChangeIncompleteError when the password was stored but sessions were not ended.
+     */
+    async changePassword(
+      adminId: string,
+      { currentPassword, newPassword }: PasswordChange,
+      at: Date,
+      requestAuditLog: AuditLog = auditLog,
+    ): Promise<Date> {
+      const owner = await users.read();
+      if (owner === null || owner._id.toString() !== adminId) throw new SessionExpiredError();
+      const current = await users.findByEmailForAuthentication(owner.email);
+      if (current === null) throw new SessionExpiredError();
+
+      const verification = await verifyPassword(current.passwordHash, currentPassword);
+      const details: ErrorDetail[] = [];
+      if (!verification.isValid) {
+        details.push({
+          field: 'currentPassword',
+          code: 'INCORRECT',
+          message: 'The current password is incorrect.',
+        });
+      }
+      const policy = await checkPasswordPolicy(
+        newPassword,
+        verification.isValid ? { currentPasswordHash: current.passwordHash } : {},
+      );
+      if (!policy.isAcceptable) {
+        details.push({ field: 'newPassword', code: policy.code, message: policy.message });
+      }
+      if (details.length > 0) {
+        if (!verification.isValid) requestAuditLog.passwordChangeRefused();
+        throw new ValidationFailedError(details);
+      }
+
+      const passwordHash = await hashPassword(newPassword);
+      if ((await users.changePasswordData(passwordHash)) === null) throw new SessionExpiredError();
+
+      try {
+        const moved = await users.moveSessionValidityMoment(at);
+        if (moved === null) throw new SessionExpiredError();
+        return moved.sessionsValidFrom;
+      } catch (error) {
+        throw new PasswordChangeIncompleteError(error);
+      }
     },
 
     /**

@@ -434,6 +434,7 @@ describe('the refusals of the pipeline and the typed errors agree', () => {
           contact: { max: 1000, windowSeconds: 60 },
           signIn: { max: 1000, windowSeconds: 60 },
           renewal: { max: 1000, windowSeconds: 60 },
+          password: { max: 1000, windowSeconds: 60 },
           admin: { max: 1000, windowSeconds: 60 },
           upload: { max: 1000, windowSeconds: 60 },
         },

@@ -47,7 +47,7 @@ export function pipelineConfigOf(config: Config): PipelineConfig {
  */
 export interface RouteProtections {
   /** The stricter limits of TD-027. Each route attaches the one for its endpoint. */
-  rateLimiters: Pick<RateLimiters, 'contact' | 'signIn' | 'renewal' | 'upload'>;
+  rateLimiters: Pick<RateLimiters, 'contact' | 'signIn' | 'renewal' | 'password' | 'upload'>;
   /**
    * Step 6 (TD-030). The admin group already has it, after the session check. A route outside the
    * admin group that changes data and is carried by a session cookie, such as session renewal,
@@ -131,6 +131,7 @@ export function installPipeline(app: Express, options: PipelineOptions): RoutePr
       contact: limiters.contact,
       signIn: limiters.signIn,
       renewal: limiters.renewal,
+      password: limiters.password,
       upload: limiters.upload,
     },
     crossSiteCheck: createCrossSiteCheck({ siteUrl: config.siteUrl }),

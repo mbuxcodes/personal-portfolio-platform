@@ -4,9 +4,11 @@ import {
   SessionExpiredError,
   SignInTemporarilyBlockedError,
   UnauthenticatedError,
+  ValidationFailedError,
 } from '#utils/application-error';
 import { createAuditLog } from '#utils/audit-log';
 import {
+  isIssuedBeforeValidityMoment,
   issueAccessCredential,
   issueRenewalCredential,
   verifyAccessCredential,
@@ -28,7 +30,12 @@ const USER = { _id: { toString: () => '000000000000000000000001' }, email: 'owne
 function setup(authenticate: AuthServiceDependencies['userService']['authenticate']) {
   const memory = createMemoryLogger();
   const service = createAuthService({
-    userService: { authenticate, findSessionUser: async () => null },
+    userService: {
+      authenticate,
+      findSessionUser: async () => null,
+      endSessions: async () => undefined,
+      changePassword: async () => NOW,
+    },
     session: SESSION,
     now: () => NOW,
   });
@@ -110,7 +117,12 @@ function setupSession(
           : { ...USER, sessionsValidFrom: options.sessionUser?.sessionsValidFrom ?? VALID_FROM }),
   );
   const service = createAuthService({
-    userService: { authenticate: async () => USER, findSessionUser },
+    userService: {
+      authenticate: async () => USER,
+      findSessionUser,
+      endSessions: async () => undefined,
+      changePassword: async () => clock.current,
+    },
     session: options.session ?? SESSION,
     now: () => clock.current,
   });
@@ -350,5 +362,199 @@ describe('auth service: renew', () => {
     await expect(service.renew(renewal, auditLog)).rejects.toBeInstanceOf(SessionExpiredError);
 
     expect(entries[0]).toMatchObject({ reason: 'unknown_admin' });
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// M5.4: sign-out and password change, against a stand-in User service
+// ---------------------------------------------------------------------------------------------
+
+function setupEnding(
+  options: {
+    sessionUser?: { sessionsValidFrom: Date } | null;
+    endSessions?: AuthServiceDependencies['userService']['endSessions'];
+    changePassword?: AuthServiceDependencies['userService']['changePassword'];
+  } = {},
+) {
+  const memory = createMemoryLogger();
+  const endSessions = vi.fn(options.endSessions ?? (async () => undefined));
+  const changePassword = vi.fn(
+    options.changePassword ?? (async (_id, _change, when: Date) => when),
+  );
+  const service = createAuthService({
+    userService: {
+      authenticate: async () => USER,
+      findSessionUser: async () =>
+        options.sessionUser === null
+          ? null
+          : { ...USER, sessionsValidFrom: options.sessionUser?.sessionsValidFrom ?? VALID_FROM },
+      endSessions,
+      changePassword,
+    },
+    session: SESSION,
+    now: () => NOW,
+  });
+  return {
+    service,
+    endSessions,
+    changePassword,
+    auditLog: createAuditLog(memory.logger),
+    ...memory,
+  };
+}
+
+describe('auth service: signOut', () => {
+  it('does nothing and logs nothing for a request with no credential', async () => {
+    const { service, endSessions, auditLog, events } = setupEnding();
+
+    await expect(service.signOut(undefined, auditLog)).resolves.toBeUndefined();
+
+    expect(endSessions).not.toHaveBeenCalled();
+    expect(events()).toEqual([]);
+  });
+
+  it('ends the sessions at now for a credential that proves a session, and then logs sign_out', async () => {
+    const { service, endSessions, auditLog, entries } = setupEnding();
+    const { access } = await issue(NOW);
+
+    await service.signOut(access, auditLog);
+
+    expect(endSessions).toHaveBeenCalledExactlyOnceWith(NOW);
+    expect(entries).toEqual([
+      expect.objectContaining({ event: 'session_ended', level: 'info', reason: 'sign_out' }),
+    ]);
+  });
+
+  it.each<[string, () => Promise<string>, string, string]>([
+    ['a value that is not a credential', async () => 'not-a-credential', 'invalid', 'warn'],
+    [
+      'a renewal credential in place of an access credential',
+      async () => (await issue(NOW)).renewal,
+      'invalid',
+      'warn',
+    ],
+    ['an expired credential', async () => (await issue(at(-3600))).access, 'expired', 'info'],
+  ] as const)(
+    'ends nothing for %s, and logs the refusal',
+    async (_name, makeCredential, reason, level) => {
+      const { service, endSessions, auditLog, entries } = setupEnding();
+
+      await expect(service.signOut(await makeCredential(), auditLog)).resolves.toBeUndefined();
+
+      expect(endSessions).not.toHaveBeenCalled();
+      expect(entries).toEqual([
+        expect.objectContaining({ event: 'session_refused', kind: 'access', reason, level }),
+      ]);
+    },
+  );
+
+  it('ends nothing for a credential issued before the validity moment, and logs it as revoked', async () => {
+    const { service, endSessions, auditLog, entries } = setupEnding({
+      sessionUser: { sessionsValidFrom: at(-10) },
+    });
+    const { access } = await issue(at(-60));
+
+    await service.signOut(access, auditLog);
+
+    expect(endSessions).not.toHaveBeenCalled();
+    expect(entries).toEqual([
+      expect.objectContaining({ event: 'session_refused', reason: 'revoked' }),
+    ]);
+  });
+
+  it('ends nothing for an Admin that does not exist', async () => {
+    const { service, endSessions, auditLog, entries } = setupEnding({ sessionUser: null });
+    const { access } = await issue(NOW);
+
+    await service.signOut(access, auditLog);
+
+    expect(endSessions).not.toHaveBeenCalled();
+    expect(entries).toEqual([
+      expect.objectContaining({ event: 'session_refused', reason: 'unknown_admin', level: 'warn' }),
+    ]);
+  });
+
+  it('lets a failure to end the sessions travel up, and does not log a sign-out that did not happen', async () => {
+    const failure = new Error('connection lost');
+    const { service, auditLog, events } = setupEnding({
+      endSessions: async () => Promise.reject(failure),
+    });
+    const { access } = await issue(NOW);
+
+    await expect(service.signOut(access, auditLog)).rejects.toBe(failure);
+
+    expect(events()).toEqual([]);
+  });
+});
+
+describe('auth service: changePassword', () => {
+  const change = { currentPassword: 'current-password-1', newPassword: 'new-password-123' };
+
+  it('hands the Admin, both passwords, the moment, and the request’s audit log to the User service', async () => {
+    const { service, changePassword, auditLog } = setupEnding();
+
+    await service.changePassword(ADMIN_ID, change, auditLog);
+
+    expect(changePassword).toHaveBeenCalledExactlyOnceWith(ADMIN_ID, change, NOW, auditLog);
+  });
+
+  it('issues both credentials for the Admin from one moment, and starts a session of its own then', async () => {
+    const { service, auditLog } = setupEnding();
+
+    const result = await service.changePassword(ADMIN_ID, change, auditLog);
+
+    expect(result.issuedAt).toEqual(NOW);
+    const access = await verifyAccessCredential(result.credentials.access.value, SESSION, NOW);
+    const renewal = await verifyRenewalCredential(result.credentials.renewal.value, SESSION, NOW);
+    expect(access.isValid && access.claims.adminId).toBe(ADMIN_ID);
+    expect(renewal.isValid && renewal.claims.adminId).toBe(ADMIN_ID);
+    expect(renewal.isValid && renewal.claims.sessionStartedAt).toEqual(
+      new Date('2026-12-02T10:00:00.000Z'),
+    );
+  });
+
+  it('never issues credentials earlier than the stored validity moment, so they cannot be refused as issued before it', async () => {
+    const stored = at(30);
+    const { service, auditLog } = setupEnding({ changePassword: async () => stored });
+
+    const result = await service.changePassword(ADMIN_ID, change, auditLog);
+
+    expect(result.issuedAt).toEqual(stored);
+    const access = await verifyAccessCredential(result.credentials.access.value, SESSION, stored);
+    expect(access.isValid && access.claims.issuedAt).toEqual(new Date('2026-12-02T10:00:30.000Z'));
+    expect(isIssuedBeforeValidityMoment(result.credentials.access.issuedAt, stored)).toBe(false);
+    expect(isIssuedBeforeValidityMoment(result.credentials.renewal.issuedAt, stored)).toBe(false);
+  });
+
+  it('issues credentials at now when the stored moment is not later', async () => {
+    const { service, auditLog } = setupEnding({ changePassword: async () => at(-30) });
+
+    const result = await service.changePassword(ADMIN_ID, change, auditLog);
+
+    expect(result.issuedAt).toEqual(NOW);
+  });
+
+  it('writes password_changed and session_ended (password_changed) after the credentials are issued', async () => {
+    const { service, auditLog, entries } = setupEnding();
+
+    await service.changePassword(ADMIN_ID, change, auditLog);
+
+    expect(entries).toEqual([
+      expect.objectContaining({ event: 'password_changed', level: 'info' }),
+      expect.objectContaining({ event: 'session_ended', reason: 'password_changed' }),
+    ]);
+  });
+
+  it('lets a refusal of the User service travel up unchanged, with no credential issued and nothing logged', async () => {
+    const refusal = new ValidationFailedError([
+      { field: 'currentPassword', code: 'INCORRECT', message: 'm' },
+    ]);
+    const { service, auditLog, events } = setupEnding({
+      changePassword: async () => Promise.reject(refusal),
+    });
+
+    await expect(service.changePassword(ADMIN_ID, change, auditLog)).rejects.toBe(refusal);
+
+    expect(events()).toEqual([]);
   });
 });

@@ -1,5 +1,6 @@
 import type {
   AuthenticatedUser,
+  PasswordChange,
   SignInCredentials,
   UserService,
 } from '#modules/users/users.service';
@@ -30,9 +31,15 @@ export interface RenewalSuccess {
   readonly issuedAt: Date;
 }
 
+/** A successful password change: the requesting session's new credentials, issued from one moment. */
+export type PasswordChangeSuccess = RenewalSuccess;
+
 export interface AuthServiceDependencies {
   /** The User's side of sign-in (lookup, password check, counters, block) and of the session checks. */
-  userService: Pick<UserService, 'authenticate' | 'findSessionUser'>;
+  userService: Pick<
+    UserService,
+    'authenticate' | 'findSessionUser' | 'endSessions' | 'changePassword'
+  >;
   /** The credential secrets and lifetimes (`config.session`). */
   session: SessionCredentialSettings;
   /** The clock, replaceable in tests. */
@@ -43,7 +50,8 @@ export interface AuthServiceDependencies {
  * The authentication service (ARCHITECTURE_DESIGN.md Section 9). It holds sign-in (M5.2), the check
  * that the session guard makes on every admin request, and session renewal (M5.3). The User service
  * decides whether the credentials are right and holds the validity moment, and this service starts,
- * checks, and renews the session. Sign-out and password change arrive with M5.4.
+ * checks, and renews the session, ends it at sign-out (AUTH-03), and renews it after a password
+ * change (AUTH-05).
  *
  * Every credential is opened by the M5.1 module only. This service holds the decisions: which
  * refusal answers which situation, and what is written to the security log.
@@ -185,6 +193,85 @@ export function createAuthService({
         issueRenewalCredential({ adminId, now: issuedAt, sessionStartedAt }, session),
       ]);
       auditLog.sessionRenewed();
+
+      return { credentials: { access, renewal }, issuedAt };
+    },
+
+    /**
+     * AUTH-03, sign-out (M5.4, ARCHITECTURE_DESIGN.md Section 9.4). It takes the access credential
+     * the request carried, or `undefined`, and never fails: whatever the request carried, the
+     * caller answers `204` and clears both cookies, so the answer says nothing about whether a
+     * session existed.
+     *
+     * The validity moment moves to now only when the credential proves a session: authentic,
+     * unexpired, issued at or after the validity moment, and naming the Admin (the same decision as
+     * the guard). A request with no proof changes nothing, because the endpoint is open to every
+     * visitor of the site, and ending the Admin's sessions on request from anyone would let any
+     * visitor sign the Admin out. A credential that was presented and refused is written to the
+     * security log, as the guard does, and a request with no credential is not.
+     *
+     * Because one Admin exists, moving the moment ends the session on every device (A-14, G-O6).
+     * The entry `session_ended` is written after the moment has moved, so it is never written for
+     * a sign-out that did not happen. A failure to move the moment travels up as the data layer's
+     * own error: the cookies are not cleared then, and the client may try again.
+     */
+    async signOut(credential: string | undefined, auditLog: AuditLog): Promise<void> {
+      if (credential === undefined) return;
+      const at = now();
+
+      const verified = await verifyAccessCredential(credential, session, at);
+      if (!verified.isValid) {
+        refuse(auditLog, 'access', verified.reason);
+        return;
+      }
+
+      const { adminId, issuedAt } = verified.claims;
+      const checked = await checkAgainstAdmin(adminId, issuedAt);
+      if (!checked.isAccepted) {
+        refuse(auditLog, 'access', checked.reason);
+        return;
+      }
+
+      await userService.endSessions(at);
+      auditLog.sessionEnded({ reason: 'sign_out' });
+    },
+
+    /**
+     * AUTH-05, password change (M5.4, ARCHITECTURE_DESIGN.md Section 9.5). The Admin is the one the
+     * session guard accepted. The User service checks both passwords, stores the new one, and moves
+     * the validity moment, which ends every session including the requesting one.
+     *
+     * The requesting session then continues: both credentials are issued again from one moment,
+     * and that moment is never earlier than the stored validity moment, so the new credentials
+     * cannot be refused as issued before it, whatever another change or another server's clock did
+     * (a credential issued in the same second as the moment is valid, TD-015). The renewal
+     * credential starts a session of its own: only the renewal cookie carries the old session's
+     * start, and it is sent to the renewal address only, so the password address cannot read it.
+     * The Admin has just proved the password again, which is what a sign-in is, so the maximum
+     * session length counts from here.
+     *
+     * The entries are written last, so a change that could not issue credentials is not logged as
+     * a success.
+     *
+     * @throws ValidationFailedError with the details of the contract (`INCORRECT`, `PASSWORD_TOO_WEAK`,
+     *   `PASSWORD_UNCHANGED`).
+     * @throws SessionExpiredError when the Admin no longer exists.
+     */
+    async changePassword(
+      adminId: string,
+      change: PasswordChange,
+      auditLog: AuditLog,
+    ): Promise<PasswordChangeSuccess> {
+      const at = now();
+      const validFrom = await userService.changePassword(adminId, change, at, auditLog);
+
+      const issuedAt = validFrom.getTime() > at.getTime() ? validFrom : at;
+      const [access, renewal] = await Promise.all([
+        issueAccessCredential({ adminId, now: issuedAt }, session),
+        issueRenewalCredential({ adminId, now: issuedAt, sessionStartedAt: issuedAt }, session),
+      ]);
+      auditLog.passwordChanged();
+      auditLog.sessionEnded({ reason: 'password_changed' });
 
       return { credentials: { access, renewal }, issuedAt };
     },

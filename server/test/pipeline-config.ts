@@ -16,6 +16,7 @@ export function createTestPipelineConfig(overrides: Partial<PipelineConfig> = {}
       contact: generous,
       signIn: generous,
       renewal: generous,
+      password: generous,
       admin: generous,
       upload: generous,
     },

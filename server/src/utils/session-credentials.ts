@@ -153,9 +153,10 @@ export function computeRenewalExpiry(
  * the moment is not refused. Sign-out and password reset move the moment to "now", so such a
  * credential would have had to be issued in the second of the change itself.
  *
- * The comparison uses the issue time and not the session start. A password change keeps the
- * session start (the 24-hour cap still counts from sign-in) and issues new credentials, and those
- * must pass.
+ * The comparison uses the issue time and not the session start. A password change issues new
+ * credentials to the Admin's own session at the moment itself, and those must pass. They begin a
+ * session of their own (M5.4): the old session start is in the renewal credential, which the
+ * password address never receives.
  */
 export function isIssuedBeforeValidityMoment(issuedAt: Date, sessionsValidFrom: Date): boolean {
   return toSeconds(issuedAt) < toSeconds(sessionsValidFrom);

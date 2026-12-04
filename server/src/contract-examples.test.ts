@@ -399,6 +399,7 @@ describe('Section 8.8: Retry-After', () => {
           contact: { max: 1000, windowSeconds: 60 },
           signIn: { max: 1000, windowSeconds: 60 },
           renewal: { max: 1000, windowSeconds: 60 },
+          password: { max: 1000, windowSeconds: 60 },
           admin: { max: 1000, windowSeconds: 60 },
           upload: { max: 1000, windowSeconds: 60 },
         },

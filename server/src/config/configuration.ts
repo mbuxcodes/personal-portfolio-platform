@@ -68,6 +68,7 @@ export interface RateLimitsConfig {
   readonly contact: RateLimitConfig;
   readonly signIn: RateLimitConfig;
   readonly renewal: RateLimitConfig;
+  readonly password: RateLimitConfig;
   readonly admin: RateLimitConfig;
   readonly upload: RateLimitConfig;
 }
@@ -259,6 +260,10 @@ function buildConfig(values: ParsedEnvironment): Config {
       contact: rateLimit(values.RATE_LIMIT_CONTACT_MAX, values.RATE_LIMIT_CONTACT_WINDOW_SECONDS),
       signIn: rateLimit(values.RATE_LIMIT_SIGN_IN_MAX, values.RATE_LIMIT_SIGN_IN_WINDOW_SECONDS),
       renewal: rateLimit(values.RATE_LIMIT_RENEWAL_MAX, values.RATE_LIMIT_RENEWAL_WINDOW_SECONDS),
+      password: rateLimit(
+        values.RATE_LIMIT_PASSWORD_MAX,
+        values.RATE_LIMIT_PASSWORD_WINDOW_SECONDS,
+      ),
       admin: rateLimit(values.RATE_LIMIT_ADMIN_MAX, values.RATE_LIMIT_ADMIN_WINDOW_SECONDS),
       upload: rateLimit(values.RATE_LIMIT_UPLOAD_MAX, values.RATE_LIMIT_UPLOAD_WINDOW_SECONDS),
     }),

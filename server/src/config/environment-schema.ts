@@ -86,6 +86,8 @@ export const environmentSchema = z.object({
   RATE_LIMIT_SIGN_IN_WINDOW_SECONDS: integerOr('900', 1),
   RATE_LIMIT_RENEWAL_MAX: integerOr('20', 1),
   RATE_LIMIT_RENEWAL_WINDOW_SECONDS: integerOr('900', 1),
+  RATE_LIMIT_PASSWORD_MAX: integerOr('5', 1),
+  RATE_LIMIT_PASSWORD_WINDOW_SECONDS: integerOr('900', 1),
   RATE_LIMIT_ADMIN_MAX: integerOr('120', 1),
   RATE_LIMIT_ADMIN_WINDOW_SECONDS: integerOr('60', 1),
   RATE_LIMIT_UPLOAD_MAX: integerOr('20', 1),

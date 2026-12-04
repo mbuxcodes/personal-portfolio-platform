@@ -12,6 +12,7 @@ export const AUDIT_EVENT_TYPES = {
   sessionRefused: 'session_refused',
   sessionEnded: 'session_ended',
   passwordChanged: 'password_changed',
+  passwordChangeRefused: 'password_change_refused',
   adminChange: 'admin_change',
   ownerCreated: 'owner_created',
   passwordReset: 'password_reset',
@@ -68,6 +69,8 @@ export interface AuditLog {
   }): void;
   sessionEnded(details: { reason: SessionEndReason }): void;
   passwordChanged(): void;
+  /** A password change was refused because the current password was wrong (AUTH-05). */
+  passwordChangeRefused(): void;
   adminChange(change: AdminChange): void;
   /** The operations tool created the owner account and the settings (M4.4). */
   ownerCreated(): void;
@@ -105,6 +108,11 @@ export function createAuditLog(logger: Logger): AuditLog {
       logger.info(AUDIT_EVENT_TYPES.sessionEnded, { category: 'security', reason }),
 
     passwordChanged: () => logger.info(AUDIT_EVENT_TYPES.passwordChanged, { category: 'security' }),
+
+    // A wrong current password from a signed-in session is worth a warning: it is how a stolen
+    // session would try to learn the password. A weak or unchanged new password is not.
+    passwordChangeRefused: () =>
+      logger.warn(AUDIT_EVENT_TYPES.passwordChangeRefused, { category: 'security' }),
 
     adminChange: ({ action, resourceType, resourceId }) =>
       logger.info(AUDIT_EVENT_TYPES.adminChange, {

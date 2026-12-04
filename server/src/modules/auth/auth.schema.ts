@@ -16,3 +16,23 @@ export const signInSchemas = {
 };
 
 export type SignInBody = z.output<typeof signInSchemas.body>;
+
+/**
+ * AUTH-05 request body (API_DESIGN.md Section 5.5): `currentPassword` that is not empty, and
+ * `newPassword`. Any other field is refused. Neither password is trimmed or changed: both are used
+ * exactly as typed.
+ *
+ * The new password has no length rule here. Its length, and whether it differs from the current
+ * password, are the password policy (FR-VAL-013), which the service applies together with the
+ * current-password check so that one response names every problem, with the contract's detail codes
+ * `PASSWORD_TOO_WEAK` and `PASSWORD_UNCHANGED`. A failure here names only the field and the rule,
+ * never a value.
+ */
+export const changePasswordSchemas = {
+  body: z.strictObject({
+    currentPassword: z.string().min(1),
+    newPassword: z.string(),
+  }),
+};
+
+export type ChangePasswordBody = z.output<typeof changePasswordSchemas.body>;

@@ -1556,13 +1556,13 @@ Sessions are only safe if they can be ended. This completes the session lifecycl
 
 **Tasks**
 
-- [ ] Complete gate G-O6.
-- [ ] Implement AUTH-03: clear the cookies, move the validity moment forward, and return 204 even when no session exists.
-- [ ] Implement AUTH-05: validate the current password (return `422` with detail code `INCORRECT`), check the new password's policy (`PASSWORD_TOO_WEAK`, `PASSWORD_UNCHANGED`), store it, and move the validity moment.
-- [ ] Re-issue fresh credentials for the requesting session after a password change, so the Admin continues. Other sessions then receive `SESSION_EXPIRED`.
-- [ ] Apply a rate limit to the password endpoint.
-- [ ] Log security events.
-- [ ] Test: a copied credential is unusable after sign-out, other sessions end after a password change, the current session continues, wrong current password, weak password, same password, and the validity-boundary behavior decided in M5.1.
+- [x] Complete gate G-O6.
+- [x] Implement AUTH-03: clear the cookies, move the validity moment forward, and return 204 even when no session exists.
+- [x] Implement AUTH-05: validate the current password (return `422` with detail code `INCORRECT`), check the new password's policy (`PASSWORD_TOO_WEAK`, `PASSWORD_UNCHANGED`), store it, and move the validity moment.
+- [x] Re-issue fresh credentials for the requesting session after a password change, so the Admin continues. Other sessions then receive `SESSION_EXPIRED`.
+- [x] Apply a rate limit to the password endpoint.
+- [x] Log security events.
+- [x] Test: a copied credential is unusable after sign-out, other sessions end after a password change, the current session continues, wrong current password, weak password, same password, and the validity-boundary behavior decided in M5.1.
 
 **Deliverables**
 
@@ -1570,19 +1570,19 @@ Sessions are only safe if they can be ended. This completes the session lifecycl
 
 **Definition of Done**
 
-- [ ] A replayed credential fails after sign-out.
-- [ ] After a password change, the requesting session continues and a second session is rejected.
-- [ ] Contract tests for AUTH-03 and AUTH-05 pass.
+- [x] A replayed credential fails after sign-out.
+- [x] After a password change, the requesting session continues and a second session is rejected.
+- [x] Contract tests for AUTH-03 and AUTH-05 pass.
 
 **Git Commit Boundary**
 Commit when replay and password-change tests pass: `feat(server): sign-out and password change (M5.4)`.
 
 **Review Checklist**
 
-- [ ] Sign-out is idempotent.
-- [ ] Failure details match the contract.
-- [ ] No password in logs or responses.
-- [ ] Behavior matches `ARCHITECTURE_DESIGN.md` Sections 9.4 and 9.5.
+- [x] Sign-out is idempotent.
+- [x] Failure details match the contract.
+- [x] No password in logs or responses.
+- [x] Behavior matches `ARCHITECTURE_DESIGN.md` Sections 9.4 and 9.5.
 
 **Dependencies**
 M5.3.
@@ -1595,6 +1595,12 @@ M5.3.
 **Notes**
 
 - This milestone completes the server side of authentication.
+- Endpoints: `POST /api/v1/auth/logout` (AUTH-03) and `PUT /api/v1/auth/password` (AUTH-05). Files: the same auth module (`auth.schema.ts` gained `changePasswordSchemas`, `auth.routes.ts` the two routes, `auth.controller.ts` `signOut` and `changePassword`, `auth.service.ts` `signOut` and `changePassword`), `endSessions` and `changePassword` in `users.service.ts`, `passwordChangeRefused` in `audit-log.ts`, and the `password` rate limit in `configuration.ts`, `environment-schema.ts`, `rate-limiting.ts`, `pipeline.ts` and `.env.example`. No repository method was added: `moveSessionValidityMoment` and `changePasswordData` already existed. G-O6 was completed as stated (the default): sign-out ends sessions on every device.
+- **Sign-out needs proof.** AUTH-03 always answers `204` and clears both cookies, but it moves the validity moment only when the access credential proves a session (the guard's decision). Moving it for any request would let any visitor, who can set the origin header by hand, sign the Admin out. This is a clarification of `ARCHITECTURE_DESIGN.md` Section 9.4, recorded there and in TD-016. The renewal cookie is sent to the renewal address only, so a client with an ended access credential renews first and then signs out (M5.5).
+- **Password change starts a session of its own.** M5.1's comment and TD-015 said a password change keeps the session start. That is not possible: the session start is only in the renewal credential, which `/auth/password` never receives (the renewal credential is limited to the renewal path, M5.1). Widening the cookie path was rejected, so the change issues both new credentials at the moment of the change, with that moment as the session start. The Admin has just proved the password again, which is what a sign-in is. TD-015, TD-016, Section 9.5 and the code comment were corrected in this milestone.
+- **Order and races.** Password change checks everything, stores the new password, then moves the validity moment (the order of the reset). The new credentials are issued at the later of now and the stored validity moment, so a clock that is behind the one that moved the moment cannot make them invalid (the risk named above). A failure of the second write is `PasswordChangeIncompleteError`, an internal error, with the password already stored. A wrong current password is not counted against the account block of M5.2: the password limit (5 per 15 minutes per client, TD-027) is the protection of the endpoint, and a shared counter would let a stolen session lock the Admin out of sign-in. Two simultaneous changes from one session both succeed, and the last write wins.
+- **Validity boundary.** The M5.1 decision stands and is tested for both operations: a credential issued in the second before a sign-out or password change is refused, one issued in the same second is not (under one second), and the requesting session's new credentials, issued in that second, are valid.
+- Tests: `server/src/sign-out-and-password-change.test.ts` runs the real application, guard, routes, services, Argon2id module and database engine with a controllable clock. Unit tests are in `auth.service.test.ts` and `users.service.test.ts`. The behaviour was checked by breaking the implementation four ways (sign-out that does not move the moment, a password route without the cross-site check, a password change that does not move the moment, and a sign-out that ends sessions for a request with no credential), and each was caught.
 
 ---
 
