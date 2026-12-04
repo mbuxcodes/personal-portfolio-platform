@@ -1,6 +1,6 @@
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
-import { ADMIN_GROUP_PATH } from '../route-groups.js';
+import { ADMIN_GROUP_PATH, API_BASE_PATH, AUTH_GROUP_PATH } from '../route-groups.js';
 import { createPipelineApp } from '../../test/pipeline-app.js';
 import { requestWith, type WriteMethod } from '../../test/write-request.js';
 
@@ -12,8 +12,7 @@ function createAppWithCheckedRoutes(siteUrl = SITE) {
   const reached: string[] = [];
   const { app, ...rest } = createPipelineApp({
     config: { siteUrl },
-    registerRoutes: ({ adminRoutes }, { crossSiteCheck }) => {
-      adminRoutes.use(crossSiteCheck);
+    registerRoutes: ({ adminRoutes }) => {
       adminRoutes.all('/probe', (req, res) => {
         reached.push(req.method);
         res.send('ok');
@@ -139,13 +138,30 @@ describe('refusals', () => {
     expect(output()).not.toContain('evil-canary');
   });
 
-  it('are not sent to routes that did not attach the check', async () => {
+  it('are not sent to routes outside the admin group that did not attach the check', async () => {
+    const { app } = createPipelineApp({
+      registerRoutes: ({ authRoutes, publicRoutes }) => {
+        authRoutes.post('/unchecked', (_req, res) => void res.send('ok'));
+        publicRoutes.post('/unchecked', (_req, res) => void res.send('ok'));
+      },
+    });
+
+    await request(app).post(`${AUTH_GROUP_PATH}/unchecked`).expect(200);
+    await request(app).post(`${API_BASE_PATH}/unchecked`).expect(200);
+  });
+
+  it('are sent to every route of the admin group, which attaches nothing itself', async () => {
     const { app } = createPipelineApp({
       registerRoutes: ({ adminRoutes }) => {
         adminRoutes.post('/unchecked', (_req, res) => void res.send('ok'));
       },
     });
 
-    await request(app).post(`${ADMIN_GROUP_PATH}/unchecked`).expect(200);
+    const refused = await request(app).post(`${ADMIN_GROUP_PATH}/unchecked`).expect(403);
+    expect(refused.body.error.code).toBe('FORBIDDEN');
+    await request(app)
+      .post(`${ADMIN_GROUP_PATH}/unchecked`)
+      .set('Origin', 'https://portfolio.example')
+      .expect(200);
   });
 });

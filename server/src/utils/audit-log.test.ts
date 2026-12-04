@@ -14,6 +14,8 @@ describe('audit log', () => {
       signInSucceeded: 'sign_in_succeeded',
       signInFailed: 'sign_in_failed',
       signInBlocked: 'sign_in_blocked',
+      sessionRenewed: 'session_renewed',
+      sessionRefused: 'session_refused',
       sessionEnded: 'session_ended',
       passwordChanged: 'password_changed',
       adminChange: 'admin_change',
@@ -159,5 +161,58 @@ describe('audit log', () => {
       'source',
       'time',
     ]);
+  });
+});
+
+describe('audit log: session renewal and refusals (M5.3)', () => {
+  it('logs a renewal at info level with the security category and nothing else', () => {
+    const { audit, entries } = setup();
+
+    audit.sessionRenewed();
+
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      level: 'info',
+      event: 'session_renewed',
+      category: 'security',
+      requestId: 'req_audit',
+    });
+    expect(Object.keys(entries[0] ?? {}).sort()).toEqual([
+      'category',
+      'event',
+      'level',
+      'requestId',
+      'time',
+    ]);
+  });
+
+  it.each([
+    ['access', 'invalid', 'warn'],
+    ['renewal', 'invalid', 'warn'],
+    ['access', 'unknown_admin', 'warn'],
+    ['access', 'expired', 'info'],
+    ['renewal', 'past_maximum_lifetime', 'info'],
+    ['renewal', 'revoked', 'info'],
+  ] as const)('logs a refused %s credential (%s) at %s level', (credential, reason, level) => {
+    const { audit, entries } = setup();
+
+    audit.sessionRefused({ credential, reason });
+
+    expect(entries[0]).toMatchObject({
+      level,
+      event: 'session_refused',
+      category: 'security',
+      kind: credential,
+      reason,
+    });
+  });
+
+  it('keeps the credential kind readable: the field name is not one the logger redacts', () => {
+    const { audit, output } = setup();
+
+    audit.sessionRefused({ credential: 'renewal', reason: 'expired' });
+
+    expect(output()).toContain('"kind":"renewal"');
+    expect(output()).not.toContain('REDACTED');
   });
 });

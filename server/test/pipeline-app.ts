@@ -2,11 +2,14 @@ import { createApp, type AppOptions } from '../src/app.js';
 import type { PipelineConfig } from '../src/middleware/pipeline.js';
 import { createTestPipelineConfig } from './pipeline-config.js';
 import { createMemoryLogger } from './memory-logger.js';
+import { allowAnySession } from './session-guards.js';
 
 export interface PipelineAppOptions {
   /** Overrides of the test pipeline configuration. */
   config?: Partial<PipelineConfig>;
   trustProxyHops?: number;
+  /** The step 5 guard. Defaults to one that lets every request through (see `allowAnySession`). */
+  sessionGuard?: AppOptions['sessionGuard'];
   registerRoutes?: AppOptions['registerRoutes'];
 }
 
@@ -17,6 +20,7 @@ export function createPipelineApp(options: PipelineAppOptions = {}) {
     logger: memory.logger,
     trustProxyHops: options.trustProxyHops ?? 0,
     pipeline: createTestPipelineConfig(options.config),
+    sessionGuard: options.sessionGuard ?? allowAnySession,
     registerRoutes: options.registerRoutes,
   });
   return { app, ...memory };

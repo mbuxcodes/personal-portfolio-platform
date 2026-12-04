@@ -9,6 +9,7 @@ import { createDeferred } from '../test/deferred.js';
 import { createManualTimers } from '../test/manual-timers.js';
 import { createMemoryLogger } from '../test/memory-logger.js';
 import { createTestPipelineConfig } from '../test/pipeline-config.js';
+import { allowAnySession } from '../test/session-guards.js';
 
 const running: RunningServer[] = [];
 
@@ -37,6 +38,7 @@ function setup(overrides: { port?: number; secrets?: readonly string[] } = {}) {
         logLevel: 'info',
       },
       pipeline: createTestPipelineConfig(),
+      sessionGuard: allowAnySession,
       hooks,
       logger,
       process: fakeProcess,

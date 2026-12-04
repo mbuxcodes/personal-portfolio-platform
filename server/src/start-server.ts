@@ -17,6 +17,8 @@ export interface StartServerOptions {
   /** The process, or anything that emits the same signal and error events. */
   process: Pick<NodeJS.EventEmitter, 'on'>;
   exit: (code: number) => void;
+  /** The session check of the admin group (step 5). See `AppOptions.sessionGuard`. */
+  sessionGuard: AppOptions['sessionGuard'];
   registerRoutes?: AppOptions['registerRoutes'];
   timers?: Timers;
 }
@@ -45,6 +47,7 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
     logger,
     trustProxyHops: runtime.trustProxyHops,
     pipeline: options.pipeline,
+    sessionGuard: options.sessionGuard,
     registerRoutes: options.registerRoutes,
   });
   const server = createServer(app);

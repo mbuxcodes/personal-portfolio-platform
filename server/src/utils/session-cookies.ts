@@ -1,10 +1,11 @@
-import type { CookieOptions, Response } from 'express';
+import type { CookieOptions, Request, Response } from 'express';
 import { API_BASE_PATH, RENEWAL_PATH } from '#route-groups';
 
 /**
  * Cookie helpers for the two session credentials (TD-016, ADR-11, ARCHITECTURE_DESIGN.md
- * Section 9.1). They set and clear the cookies and do nothing else: they do not create, read, or
- * check a credential, and they log nothing.
+ * Section 9.1). They set and clear the cookies, and (M5.3) hand over the raw value of a cookie that
+ * a request carries. They do nothing else: they do not create or check a credential, and they log
+ * nothing. Checking a value is the job of `session-credentials.ts`.
  *
  * Every cookie is written from one place (`attributesFor`), so no attribute can differ between
  * the two cookies, or between setting and clearing:
@@ -96,4 +97,28 @@ export function setSessionCookies(
 export function clearSessionCookies(response: Response): void {
   clearAccessCookie(response);
   clearRenewalCookie(response);
+}
+
+/** The raw value of a cookie, or `undefined` when it is absent, empty, or not plain text. */
+function readCookie(request: Request, name: string): string | undefined {
+  const cookies = request.cookies as Record<string, unknown> | undefined;
+  const value = cookies?.[name];
+  return typeof value === 'string' && value !== '' ? value : undefined;
+}
+
+/**
+ * The access credential the request carries, unchecked. Only the session guard reads it. The
+ * renewal cookie is never looked at here, so a renewal credential sent with an admin request is
+ * not a credential at all.
+ */
+export function readAccessCookie(request: Request): string | undefined {
+  return readCookie(request, ACCESS_COOKIE_NAME);
+}
+
+/**
+ * The renewal credential the request carries, unchecked. Only session renewal reads it (AUTH-02).
+ * The access cookie is never looked at here, for the same reason in the other direction.
+ */
+export function readRenewalCookie(request: Request): string | undefined {
+  return readCookie(request, RENEWAL_COOKIE_NAME);
 }

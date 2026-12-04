@@ -2,6 +2,7 @@ import type { MongoMemoryServer } from 'mongodb-memory-server';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDatabase, type Database } from '#database/database-connection';
+import { createSessionGuard } from '#middleware/session-guard';
 import { registerAuthRoutes } from '#modules/auth/auth.routes';
 import { createAuthService } from '#modules/auth/auth.service';
 import { userRepository } from '#modules/users/users.repository';
@@ -48,6 +49,7 @@ function createSignInApp() {
     logger: memory.logger,
     trustProxyHops: 0,
     pipeline: createTestPipelineConfig(),
+    sessionGuard: createSessionGuard({ authService, logger: memory.logger }),
     registerRoutes: (groups, protections) =>
       registerAuthRoutes(groups, protections, { authService, logger: memory.logger }),
   });

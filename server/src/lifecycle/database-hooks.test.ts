@@ -14,6 +14,7 @@ import { createDeferred } from '../../test/deferred.js';
 import { createManualTimers } from '../../test/manual-timers.js';
 import { createMemoryLogger } from '../../test/memory-logger.js';
 import { createTestPipelineConfig } from '../../test/pipeline-config.js';
+import { allowAnySession } from '../../test/session-guards.js';
 
 const running: RunningServer[] = [];
 
@@ -49,6 +50,7 @@ function setup(url: string, options: { serverSelectionTimeoutMs?: number } = {})
         logLevel: 'info',
       },
       pipeline: createTestPipelineConfig(),
+      sessionGuard: allowAnySession,
       hooks,
       logger,
       process: fakeProcess,

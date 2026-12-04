@@ -1,6 +1,7 @@
 import request from 'supertest';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { RateLimitsConfig } from '#config/configuration';
+import { createSessionGuard } from '#middleware/session-guard';
 import { registerAuthRoutes } from '#modules/auth/auth.routes';
 import { createAuthService } from '#modules/auth/auth.service';
 import { SYSTEM_USER_ID, UserModel } from '#modules/users/users.model';
@@ -89,6 +90,7 @@ function createSignInApp({ signInLimit, limits, clock = createClock() }: AppOpti
     logger: memory.logger,
     trustProxyHops: 0,
     pipeline: createTestPipelineConfig({ rateLimits }),
+    sessionGuard: createSessionGuard({ authService, logger: memory.logger }),
     registerRoutes: (groups, protections) =>
       registerAuthRoutes(groups, protections, { authService, logger: memory.logger }),
   });

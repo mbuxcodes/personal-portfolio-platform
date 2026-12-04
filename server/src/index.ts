@@ -2,12 +2,13 @@ import { InvalidConfigurationError, loadConfig, type Config } from '#config/conf
 import { registerDatabaseHooks } from '#lifecycle/database-hooks';
 import { createHookRegistry } from '#lifecycle/hook-registry';
 import { pipelineConfigOf } from '#middleware/pipeline';
-import { registerAuthRoutes } from '#modules/auth/auth.routes';
+import { createSessionGuard } from '#middleware/session-guard';
 import { createAuthService } from '#modules/auth/auth.service';
 import { createUserService } from '#modules/users/users.service';
 import { createAuditLog } from '#utils/audit-log';
 import { createLogger } from '#utils/logger';
 import { configureLogging } from './configure-logging.js';
+import { registerAllRoutes } from './register-routes.js';
 import { startServer } from './start-server.js';
 
 // The process entry. This is the only file with side effects at import time.
@@ -61,7 +62,9 @@ if (config) {
     logger,
     process,
     exit,
+    // The admin group is created with this guard as its first layer (default deny).
+    sessionGuard: createSessionGuard({ authService, logger }),
     registerRoutes: (groups, protections) =>
-      registerAuthRoutes(groups, protections, { authService, logger }),
+      registerAllRoutes(groups, protections, { authService, logger }),
   });
 }

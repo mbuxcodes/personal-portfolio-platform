@@ -2,6 +2,7 @@ import { Router } from 'express';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { ADMIN_GROUP_PATH, API_BASE_PATH, AUTH_GROUP_PATH } from '../route-groups.js';
+import { createTestPipelineConfig } from '../../test/pipeline-config.js';
 import { createPipelineApp } from '../../test/pipeline-app.js';
 import { requestWith } from '../../test/write-request.js';
 
@@ -79,7 +80,11 @@ describe('405 for an address that exists for other methods', () => {
     ['post', '/api/v1/nested/leaf', 'GET, HEAD'],
     ['get', '/api/v1/nested/more/deepest', 'DELETE'],
   ] as const)('%s %s lists %s', async (method, path, allow) => {
-    const response = await requestWith(createAppWithRoutes(), method, path);
+    // The admin group checks the origin of every write (TD-030), so the request states its own.
+    const response = await requestWith(createAppWithRoutes(), method, path).set(
+      'Origin',
+      createTestPipelineConfig().siteUrl,
+    );
 
     expect(response.status).toBe(405);
     expect(response.headers.allow).toBe(allow);

@@ -79,6 +79,16 @@ export interface AuthenticatedUser {
   readonly email: string;
 }
 
+/**
+ * What the session checks need to know about the Admin (M5.3): who they are, and the validity moment
+ * before which no credential counts. Nothing about the password or the sign-in counters.
+ */
+export interface SessionUser {
+  readonly _id: { toString(): string };
+  readonly email: string;
+  readonly sessionsValidFrom: Date;
+}
+
 export interface UserServiceDependencies {
   users?: UserStore;
   settings?: SettingService;
@@ -91,7 +101,8 @@ export interface UserServiceDependencies {
 
 /**
  * The service of the single User. It holds the two operations of the operations tool (M4.4,
- * TD-034) and the User's side of sign-in (M5.2). Password change arrives with M5.4.
+ * TD-034), the User's side of sign-in (M5.2), and the lookup of the session checks (M5.3).
+ * Password change arrives with M5.4.
  *
  * Both operations are safe to run twice: a repeated creation is refused with nothing changed, and
  * a repeated reset only sets the next password. No transaction exists (ADR-24), so each operation
@@ -271,6 +282,18 @@ export function createUserService(dependencies: UserServiceDependencies) {
       }
 
       return { _id: found._id, email: found.email };
+    },
+
+    /**
+     * The Admin a credential names, for the session guard and for renewal (M5.3), or `null` when no
+     * such Admin exists. The one User is read and its identifier is compared with the credential's
+     * claim, so a credential for any other identifier names nobody. Only the fields the session
+     * checks use leave the service.
+     */
+    async findSessionUser(adminId: string): Promise<SessionUser | null> {
+      const owner = await users.read();
+      if (owner === null || owner._id.toString() !== adminId) return null;
+      return { _id: owner._id, email: owner.email, sessionsValidFrom: owner.sessionsValidFrom };
     },
 
     /**

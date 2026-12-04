@@ -48,8 +48,17 @@ export function pipelineConfigOf(config: Config): PipelineConfig {
 export interface RouteProtections {
   /** The stricter limits of TD-027. Each route attaches the one for its endpoint. */
   rateLimiters: Pick<RateLimiters, 'contact' | 'signIn' | 'renewal' | 'upload'>;
-  /** Step 6: attached after the session check on routes that change data (TD-030). */
+  /**
+   * Step 6 (TD-030). The admin group already has it, after the session check. A route outside the
+   * admin group that changes data and is carried by a session cookie, such as session renewal,
+   * attaches it itself.
+   */
   crossSiteCheck: RequestHandler;
+  /**
+   * Step 5. The admin group already has it. A route outside the admin group that needs a signed-in
+   * Admin, such as the current-user endpoint, attaches it itself.
+   */
+  sessionGuard: RequestHandler;
 }
 
 export interface PipelineOptions {
@@ -57,6 +66,8 @@ export interface PipelineOptions {
   config: PipelineConfig;
   /** The addresses of the groups that have their own limit. Everything else is counted as public. */
   groupPaths: { auth: string; admin: string };
+  /** The session check of step 5, built by the caller because it needs the authentication service. */
+  sessionGuard: RequestHandler;
 }
 
 /**
@@ -70,8 +81,8 @@ export interface PipelineOptions {
  * | 2    | Secure transport and headers    | security headers, then encrypted-connection check  |
  * | 3    | Rate limiting                   | the limit of the route group the request is under   |
  * | 4    | Body limits and content type    | content type, size, JSON body                       |
- * | 5    | Session check                   | NOT HERE. The admin and auth groups attach it (M5)  |
- * | 6    | Cross-site check                | NOT HERE. Built here; attached in M5 (`RouteProtections`) |
+ * | 5    | Session check                   | NOT HERE. Handed in; the admin group has it from creation (`createRouteGroups`) |
+ * | 6    | Cross-site check                | NOT HERE. Built here; the admin group has it after step 5, and session renewal attaches it |
  * | 7    | Route match and input validation| route match in `app.ts`; validation per route (M2.5)|
  * | 8-11 | Controller to request log entry | modules, M2.5, and request tracing's completion log |
  *
@@ -84,7 +95,7 @@ export interface PipelineOptions {
  * @returns the protections that routes attach themselves.
  */
 export function installPipeline(app: Express, options: PipelineOptions): RouteProtections {
-  const { logger, config, groupPaths } = options;
+  const { logger, config, groupPaths, sessionGuard } = options;
   const limiters = createRateLimiters(config.rateLimits, logger);
 
   // Step 1
@@ -123,5 +134,6 @@ export function installPipeline(app: Express, options: PipelineOptions): RoutePr
       upload: limiters.upload,
     },
     crossSiteCheck: createCrossSiteCheck({ siteUrl: config.siteUrl }),
+    sessionGuard,
   };
 }

@@ -1496,14 +1496,14 @@ Default-deny must exist before any admin module does, so that no admin route can
 
 **Tasks**
 
-- [ ] Implement the session guard as middleware attached to the admin route group, not to individual routes.
-- [ ] Distinguish `UNAUTHENTICATED` (no credential) from `SESSION_EXPIRED` (credential no longer valid).
-- [ ] Attach the origin and fetch-site check from M2.4 to data-changing requests on session-carried routes (TD-030).
-- [ ] Implement AUTH-04, the current-user endpoint.
-- [ ] Implement AUTH-02: validate the renewal credential (sent only to its path), check inactivity, maximum duration, and the validity moment, then issue a new access credential and re-issue the renewal credential with the same session start. Return 204.
-- [ ] Apply the renewal rate limit.
-- [ ] Add a test that enumerates every route registered under `/admin` and asserts that each rejects an unauthenticated request. This covers every future module automatically.
-- [ ] Test renewal success, expiry by inactivity, expiry at the maximum, tampered credentials, and cross-origin refusal.
+- [x] Implement the session guard as middleware attached to the admin route group, not to individual routes.
+- [x] Distinguish `UNAUTHENTICATED` (no credential) from `SESSION_EXPIRED` (credential no longer valid).
+- [x] Attach the origin and fetch-site check from M2.4 to data-changing requests on session-carried routes (TD-030).
+- [x] Implement AUTH-04, the current-user endpoint.
+- [x] Implement AUTH-02: validate the renewal credential (sent only to its path), check inactivity, maximum duration, and the validity moment, then issue a new access credential and re-issue the renewal credential with the same session start. Return 204.
+- [x] Apply the renewal rate limit.
+- [x] Add a test that enumerates every route registered under `/admin` and asserts that each rejects an unauthenticated request. This covers every future module automatically.
+- [x] Test renewal success, expiry by inactivity, expiry at the maximum, tampered credentials, and cross-origin refusal.
 
 **Deliverables**
 
@@ -1511,19 +1511,19 @@ Default-deny must exist before any admin module does, so that no admin route can
 
 **Definition of Done**
 
-- [ ] The registry test passes and fails if an unprotected route is added.
-- [ ] Contract tests for AUTH-02 and AUTH-04 pass.
-- [ ] A cross-origin data-changing request is refused with `403`.
+- [x] The registry test passes and fails if an unprotected route is added.
+- [x] Contract tests for AUTH-02 and AUTH-04 pass.
+- [x] A cross-origin data-changing request is refused with `403`.
 
 **Git Commit Boundary**
 Commit when the registry and contract tests pass: `feat(server): admin session guard, renewal and current user (M5.3)`.
 
 **Review Checklist**
 
-- [ ] The guard sits at the route group boundary.
-- [ ] Error codes match the contract.
-- [ ] The renewal credential is not accepted on other paths.
-- [ ] The registry test cannot silently skip routes.
+- [x] The guard sits at the route group boundary.
+- [x] Error codes match the contract.
+- [x] The renewal credential is not accepted on other paths.
+- [x] The registry test cannot silently skip routes.
 
 **Dependencies**
 M5.2.
@@ -1536,6 +1536,11 @@ M5.2.
 **Notes**
 
 - Until real admin modules exist, a test-only admin route stands in. It must not ship.
+- Files: the guard is `server/src/middleware/session-guard.ts`. It reads the access cookie, asks `authenticateSession` in `auth.service.ts` for the decision, and passes the service's refusal to the central error handler, so the contract's error responses are written in one place. The group is made default-deny in `createRouteGroups` (`server/src/route-groups.ts`): the admin router is created with the session check and the cross-site check as its first two layers, before any module can reach it. `createApp` requires the guard (`sessionGuard`), so an application cannot be built without one. `GET /auth/me` (AUTH-04) and `POST /auth/refresh` (AUTH-02) are in the auth group, which also holds public routes, so they attach what they need on their own routes in `auth.routes.ts`: the guard for `/me`, and the renewal limit then the cross-site check for `/refresh`. `server/src/register-routes.ts` is the one place where modules attach their routes, used by the process entry and by the registry test.
+- The refusals: no authentic access credential is `401 UNAUTHENTICATED`, and an authentic one that has ended (expired, issued before `sessionsValidFrom`, or naming no Admin) is `401 SESSION_EXPIRED`. Renewal answers every failure with `SESSION_EXPIRED` and sets no cookie, as `ARCHITECTURE_DESIGN.md` Section 9.3 says. The reason is written to the security log only (`session_refused`, with `kind` and `reason`; the field is not named `credential` because the logger redacts that name). A request with no credential at all is not logged as a refusal.
+- The registry test is `server/src/admin-route-registry.test.ts`, with its reader in `server/test/admin-route-registry.ts`. It builds the application through `registerAllRoutes`, reads the router tree, takes every route whose full address is under `/api/v1/admin` (so a route added to the wrong group at an admin address is found too), and sends each method of each route a request with no session. It has no list of routes. An address form it cannot read throws instead of being skipped, and tests prove it reports a plain, nested, parameterized, all-method, and mounted unguarded route. It reads Express 5 router internals (`rawPath`, a route's `path` and `methods`, a router's `stack`), the same kind of dependency as `unmatched-route.ts`, and the tests fail loudly if an upgrade changes them.
+- Existing tests that used `adminRoutes` assuming no checks were adapted, not weakened: they state the site's origin on admin writes (the group now checks it), or pass `allowAnySession` (`server/test/session-guards.ts`), a pass-through guard for tests of something else. No test about sessions uses it.
+- Sign-out (AUTH-03) and password change (AUTH-05) attach the cross-site check on their own routes when they are built in M5.4, because they are in the auth group.
 
 ---
 

@@ -227,3 +227,48 @@ describe('User service: resetPassword', () => {
     expect(users.moveSessionValidityMoment).not.toHaveBeenCalled();
   });
 });
+
+describe('User service: findSessionUser', () => {
+  const ADMIN_ID = '000000000000000000000001';
+  const validFrom = new Date('2026-12-01T09:00:00.000Z');
+  const owner = {
+    _id: { toString: () => ADMIN_ID },
+    email: OWNER.email,
+    sessionsValidFrom: validFrom,
+    failedSignInCount: 3,
+    lockedUntil: new Date('2026-12-01T11:00:00.000Z'),
+  } as unknown as UserRecord;
+
+  it('returns the Admin the identifier names, with only what the session checks use', async () => {
+    const { service } = setup({ users: { read: vi.fn(async () => owner) } });
+
+    const found = await service.findSessionUser(ADMIN_ID);
+
+    expect(found).toEqual({
+      _id: owner._id,
+      email: OWNER.email,
+      sessionsValidFrom: validFrom,
+    });
+    expect(Object.keys(found ?? {}).sort()).toEqual(['_id', 'email', 'sessionsValidFrom']);
+  });
+
+  it('returns null for an identifier that is not the Admin’s', async () => {
+    const { service } = setup({ users: { read: vi.fn(async () => owner) } });
+
+    expect(await service.findSessionUser('ffffffffffffffffffffffff')).toBeNull();
+    expect(await service.findSessionUser('')).toBeNull();
+  });
+
+  it('returns null before the owner exists', async () => {
+    const { service } = setup();
+
+    expect(await service.findSessionUser(ADMIN_ID)).toBeNull();
+  });
+
+  it('is not affected by a sign-in block, and writes nothing', async () => {
+    const { service, calls } = setup({ users: { read: vi.fn(async () => owner) } });
+
+    expect(await service.findSessionUser(ADMIN_ID)).not.toBeNull();
+    expect(calls).toEqual([]);
+  });
+});

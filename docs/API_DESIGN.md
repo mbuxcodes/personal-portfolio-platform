@@ -191,12 +191,22 @@ sequenceDiagram
     A-->>C: 204 and credentials cleared
 ```
 
+**How the guard and renewal answer (M5.3)**
+
+- Every address under `/admin` is protected as a group, including an address that matches no route, so an unknown admin address answers `401` like a known one. A request is checked for its session first and, when it changes data, for its origin second (Section 16): a cross-origin write with no session answers `401`, and one with a valid session answers `403 FORBIDDEN`.
+- `UNAUTHENTICATED` answers a request that carries no access credential, or one that is not authentic: a value that is not a credential, a tampered or wrongly signed credential, or a renewal credential in the access cookie. There is no session to renew, so the client sends the Admin to sign in.
+- `SESSION_EXPIRED` answers an authentic access credential that has ended: its lifetime has passed, it was issued before the session was ended (sign-out, password change, or reset), or it names no Admin. The client calls AUTH-02 once.
+- The access cookie is the only credential an admin request is checked by. The renewal cookie is sent only to `/auth/refresh` and is read only there.
+- AUTH-02 answers every failure with the same `401 SESSION_EXPIRED` and sets no cookie: a missing, tampered, wrongly signed, expired, too old, or ended renewal credential. The body never says which. Renewal keeps the session's original start, so it cannot carry a session past the maximum duration.
+- AUTH-02 changes the session and is carried by a cookie, so it is protected against cross-site requests like every data-changing request (Section 16): another origin, a missing origin, or a fetch-site value other than `same-origin` answers `403 FORBIDDEN`, and nothing is issued. The check comes before the renewal credential is read. The per-client renewal limit (`429 TOO_MANY_REQUESTS`) counts every request to the endpoint, including refused ones.
+- The responses of AUTH-02 and AUTH-04, success and failure, carry `Cache-Control: no-store`.
+
 ### 5.2 Endpoint catalog
 
 | ID      | Method and URL       | Purpose                                 | Auth                | Request                                | Success                                   | Errors                                                               | Notes                                                                        |
 | ------- | -------------------- | --------------------------------------- | ------------------- | -------------------------------------- | ----------------------------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
 | AUTH-01 | `POST /auth/login`   | Sign in the Admin                       | Public              | Body: `email`, `password`              | `200` Item (user) and session credentials | CP, CW, `401 INVALID_CREDENTIALS`, `429 SIGN_IN_TEMPORARILY_BLOCKED` | FR-AUTH-002 to 004. One general failure message for any wrong credential.    |
-| AUTH-02 | `POST /auth/refresh` | Renew the session without a new sign-in | Session credentials | None                                   | `204`, renewed credentials                | CP, `401 SESSION_EXPIRED`                                            | FR-AUTH-005. Fails once the inactivity limit or maximum duration is reached. |
+| AUTH-02 | `POST /auth/refresh` | Renew the session without a new sign-in | Session credentials | None                                   | `204`, renewed credentials                | CP, `401 SESSION_EXPIRED`, `403 FORBIDDEN`                           | FR-AUTH-005. Fails once the inactivity limit or maximum duration is reached. |
 | AUTH-03 | `POST /auth/logout`  | End the session                         | Public              | None                                   | `204`, credentials cleared                | CP                                                                   | FR-AUTH-007. Always succeeds, even if no session exists.                     |
 | AUTH-04 | `GET /auth/me`       | Return the signed-in Admin              | Admin               | None                                   | `200` Item (user)                         | CA                                                                   | Lets the Admin CMS check whether a session is active.                        |
 | AUTH-05 | `PUT /auth/password` | Change the Admin's password             | Admin               | Body: `currentPassword`, `newPassword` | `204`                                     | CA, CW, `422 VALIDATION_FAILED`                                      | FR-AUTH-009. See notes below.                                                |
@@ -281,6 +291,12 @@ sequenceDiagram
 ```
 
 The response never includes password data, attempt counters, or block information.
+
+**Behavior notes (M5.3)**
+
+- The body is the item itself (`data` holds `id` and `email`), not a `user` object as in AUTH-01.
+- `401 UNAUTHENTICATED` without a valid access credential, and `401 SESSION_EXPIRED` for one that has ended (Section 5.1). The endpoint is a read, so no origin check applies.
+- The values are those stored for the Admin, read for the request, and no credential, cookie, or session detail is in the body or headers.
 
 ### 5.5 AUTH-05 Change password
 

@@ -4,6 +4,7 @@ import express from 'express';
 import request from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from './app.js';
+import { allowAnySession } from '../test/session-guards.js';
 import { createMemoryLogger } from '../test/memory-logger.js';
 import { createTestPipelineConfig } from '../test/pipeline-config.js';
 import { ADMIN_GROUP_PATH, API_BASE_PATH, AUTH_GROUP_PATH } from './route-groups.js';
@@ -19,6 +20,7 @@ function appWithEchoRoutes(trustProxyHops: number): Express {
     logger: createMemoryLogger().logger,
     trustProxyHops,
     pipeline,
+    sessionGuard: allowAnySession,
     registerRoutes: ({ publicRoutes }) => {
       publicRoutes.get('/client-address', (req, res) => {
         res.json({ ip: req.ip });
@@ -31,7 +33,12 @@ describe('application factory', () => {
   it('returns an application without opening a port', async () => {
     const listen = vi.spyOn(Server.prototype, 'listen');
 
-    const app = createApp({ logger: createMemoryLogger().logger, trustProxyHops: 0, pipeline });
+    const app = createApp({
+      logger: createMemoryLogger().logger,
+      trustProxyHops: 0,
+      pipeline,
+      sessionGuard: allowAnySession,
+    });
 
     expect(typeof app).toBe('function');
     expect(listen).not.toHaveBeenCalled();
@@ -52,7 +59,12 @@ describe('application factory', () => {
   });
 
   it('does not identify the framework', async () => {
-    const app = createApp({ logger: createMemoryLogger().logger, trustProxyHops: 0, pipeline });
+    const app = createApp({
+      logger: createMemoryLogger().logger,
+      trustProxyHops: 0,
+      pipeline,
+      sessionGuard: allowAnySession,
+    });
 
     const response = await request(app).get('/anything');
 
@@ -65,8 +77,16 @@ describe('trust proxy', () => {
   it('stores the configured number of proxy steps', () => {
     const { logger } = createMemoryLogger();
 
-    expect(createApp({ logger, trustProxyHops: 0, pipeline }).get('trust proxy')).toBe(0);
-    expect(createApp({ logger, trustProxyHops: 2, pipeline }).get('trust proxy')).toBe(2);
+    expect(
+      createApp({ logger, trustProxyHops: 0, pipeline, sessionGuard: allowAnySession }).get(
+        'trust proxy',
+      ),
+    ).toBe(0);
+    expect(
+      createApp({ logger, trustProxyHops: 2, pipeline, sessionGuard: allowAnySession }).get(
+        'trust proxy',
+      ),
+    ).toBe(2);
   });
 
   it('ignores the forwarded address when no proxy is trusted', async () => {
@@ -101,7 +121,12 @@ describe('route groups', () => {
   });
 
   it('serves no route until a module attaches one', async () => {
-    const app = createApp({ logger: createMemoryLogger().logger, trustProxyHops: 0, pipeline });
+    const app = createApp({
+      logger: createMemoryLogger().logger,
+      trustProxyHops: 0,
+      pipeline,
+      sessionGuard: allowAnySession,
+    });
 
     for (const path of [
       API_BASE_PATH,
@@ -118,6 +143,7 @@ describe('route groups', () => {
       logger: createMemoryLogger().logger,
       trustProxyHops: 0,
       pipeline,
+      sessionGuard: allowAnySession,
       registerRoutes: ({ authRoutes, adminRoutes, publicRoutes }) => {
         authRoutes.get('/probe', (_req, res) => void res.send('auth'));
         adminRoutes.get('/probe', (_req, res) => void res.send('admin'));
@@ -135,6 +161,7 @@ describe('route groups', () => {
       logger: createMemoryLogger().logger,
       trustProxyHops: 0,
       pipeline,
+      sessionGuard: allowAnySession,
       registerRoutes: ({ adminRoutes, publicRoutes }) => {
         adminRoutes.get('/only-admin', (_req, res) => void res.send('admin'));
         publicRoutes.get('/only-public', (_req, res) => void res.send('public'));
@@ -154,6 +181,7 @@ describe('request logging', () => {
       logger,
       trustProxyHops: 0,
       pipeline,
+      sessionGuard: allowAnySession,
       registerRoutes: ({ publicRoutes }) => {
         publicRoutes.get('/items/:id', (_req, res) => void res.send('ok'));
       },
@@ -181,6 +209,7 @@ describe('request logging', () => {
       logger,
       trustProxyHops: 0,
       pipeline,
+      sessionGuard: allowAnySession,
       registerRoutes: ({ authRoutes, adminRoutes, publicRoutes }) => {
         for (const group of [authRoutes, adminRoutes, publicRoutes]) {
           group.use(express.json());
@@ -192,6 +221,7 @@ describe('request logging', () => {
     for (const base of [AUTH_GROUP_PATH, ADMIN_GROUP_PATH, API_BASE_PATH]) {
       await request(app)
         .post(`${base}/submit`)
+        .set('Origin', pipeline.siteUrl)
         .set('Authorization', 'Bearer AUTH_CANARY')
         .set('Cookie', 'session=COOKIE_CANARY')
         .send({ password: 'PASSWORD_CANARY', token: 'TOKEN_CANARY', title: 'BODY_CANARY' })

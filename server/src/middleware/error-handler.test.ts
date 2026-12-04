@@ -438,9 +438,8 @@ describe('the refusals of the pipeline and the typed errors agree', () => {
           upload: { max: 1000, windowSeconds: 60 },
         },
       },
-      registerRoutes: ({ adminRoutes, publicRoutes }, { crossSiteCheck }) => {
+      registerRoutes: ({ adminRoutes, publicRoutes }) => {
         publicRoutes.all('/probe', (_req, res) => void res.send('ok'));
-        adminRoutes.use(crossSiteCheck);
         adminRoutes.post('/probe', (_req, res) => void res.send('ok'));
       },
     });

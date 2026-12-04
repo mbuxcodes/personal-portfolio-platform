@@ -1,15 +1,16 @@
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { createAuditLog } from '#utils/audit-log';
 import type { Logger } from '#utils/logger';
 import { getRequestContext } from '#utils/request-context';
-import { sendItem } from '#utils/response';
-import { setSessionCookies } from '#utils/session-cookies';
+import { requireAuthenticatedAdmin } from '#utils/authenticated-admin';
+import { sendItem, sendNoContent } from '#utils/response';
+import { readRenewalCookie, setSessionCookies } from '#utils/session-cookies';
 import { toSignedInUser } from './auth.mappers.js';
 import type { SignInBody } from './auth.schema.js';
 import type { AuthService } from './auth.service.js';
 
 export interface AuthControllerDependencies {
-  authService: Pick<AuthService, 'signIn'>;
+  authService: Pick<AuthService, 'signIn' | 'renew'>;
   /** Used for security entries when a request has no logger of its own. */
   logger: Logger;
 }
@@ -33,6 +34,32 @@ export function createAuthController({ authService, logger }: AuthControllerDepe
 
       setSessionCookies(response, credentials, issuedAt);
       sendItem(response, { user: toSignedInUser(user) });
+    },
+
+    /**
+     * AUTH-02. Reads the renewal cookie, which the browser sends to this address only, and asks the
+     * service to renew. The new credentials go to the cookies through the M5.1 helper, and the
+     * answer is `204` with no body. A refusal is thrown by the service and leaves through the
+     * central error handler, with no cookie written.
+     */
+    async renew(request: Request, response: Response): Promise<void> {
+      const auditLog = createAuditLog(getRequestContext(response)?.logger ?? logger);
+      const { credentials, issuedAt } = await authService.renew(
+        readRenewalCookie(request),
+        auditLog,
+      );
+
+      setSessionCookies(response, credentials, issuedAt);
+      sendNoContent(response);
+    },
+
+    /**
+     * AUTH-04. The session guard has already accepted the request and stored the Admin, so this
+     * reads nobody and checks nothing. The mapper names the two fields that may appear, so nothing
+     * else about the Admin can reach the response.
+     */
+    currentUser(response: Response): void {
+      sendItem(response, toSignedInUser(requireAuthenticatedAdmin(response)));
     },
   };
 }

@@ -170,10 +170,10 @@ describe('stricter limits for single endpoints', () => {
       limits({ [name]: { max: 1, windowSeconds: 60 } } as Partial<RateLimitsConfig>),
     );
 
-    await request(app)
-      .post(path)
-      .expect((response) => expect(response.status).toBeLessThan(300));
-    const blocked = await request(app).post(path).expect(429);
+    // The admin group checks the origin of every write (TD-030), so the request states its own.
+    const send = () => request(app).post(path).set('Origin', createTestPipelineConfig().siteUrl);
+    await send().expect((response) => expect(response.status).toBeLessThan(300));
+    const blocked = await send().expect(429);
 
     expect(blocked.body.error.code).toBe('TOO_MANY_REQUESTS');
     expect(blocked.headers['retry-after']).toMatch(/^\d+$/);

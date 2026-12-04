@@ -1,4 +1,5 @@
-import express from 'express';
+import cookieParser from 'cookie-parser';
+import express, { type Request } from 'express';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import {
@@ -9,6 +10,8 @@ import {
   clearAccessCookie,
   clearRenewalCookie,
   clearSessionCookies,
+  readAccessCookie,
+  readRenewalCookie,
   setAccessCookie,
   setRenewalCookie,
   setSessionCookies,
@@ -220,5 +223,49 @@ describe('session cookies', () => {
         '/api/v1/auth/refresh',
       ]);
     });
+  });
+});
+
+describe('reading the session cookies', () => {
+  /** Answers with what the two readers return for the request's cookies. */
+  async function read(cookie: string | undefined) {
+    const app = express();
+    app.use(cookieParser());
+    app.get('/', (req, res) => {
+      res.json({ access: readAccessCookie(req) ?? null, renewal: readRenewalCookie(req) ?? null });
+    });
+    const pending = request(app).get('/');
+    const response = await (cookie === undefined ? pending : pending.set('Cookie', cookie));
+    return response.body as { access: string | null; renewal: string | null };
+  }
+
+  it('hands over each cookie’s raw value, and only that cookie', async () => {
+    expect(await read(`${ACCESS_COOKIE_NAME}=a.b.c; ${RENEWAL_COOKIE_NAME}=d.e.f`)).toEqual({
+      access: 'a.b.c',
+      renewal: 'd.e.f',
+    });
+    expect(await read(`${ACCESS_COOKIE_NAME}=a.b.c`)).toEqual({ access: 'a.b.c', renewal: null });
+    expect(await read(`${RENEWAL_COOKIE_NAME}=d.e.f`)).toEqual({ access: null, renewal: 'd.e.f' });
+  });
+
+  it('returns nothing for a missing cookie, an empty one, or a request with no cookies', async () => {
+    expect(await read(undefined)).toEqual({ access: null, renewal: null });
+    expect(await read(`${ACCESS_COOKIE_NAME}=; ${RENEWAL_COOKIE_NAME}=`)).toEqual({
+      access: null,
+      renewal: null,
+    });
+    expect(await read('other=value')).toEqual({ access: null, renewal: null });
+  });
+
+  it('returns nothing for a value that is not plain text', async () => {
+    const json = encodeURIComponent('j:{"a":1}');
+    expect(await read(`${ACCESS_COOKIE_NAME}=${json}`)).toEqual({ access: null, renewal: null });
+  });
+
+  it('does not read the cookie when the cookie parser did not run', () => {
+    const bare = { cookies: undefined } as unknown as Request;
+
+    expect(readAccessCookie(bare)).toBeUndefined();
+    expect(readRenewalCookie(bare)).toBeUndefined();
   });
 });
