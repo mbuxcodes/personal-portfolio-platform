@@ -38,7 +38,7 @@ describe('store', () => {
     const { api, ...clientState } = createAppStore().getState();
 
     expect(clientState).toEqual({
-      session: { status: 'unknown' },
+      session: { status: 'unknown', endedBy: null },
       notifications: [],
       editSnapshot: null,
       unsavedChanges: false,
@@ -73,7 +73,7 @@ describe('store', () => {
     const { session, notifications, editSnapshot, unsavedChanges } = store.getState();
 
     expect({ session, notifications, editSnapshot, unsavedChanges }).toEqual({
-      session: { status: 'signed-out' },
+      session: { status: 'signed-out', endedBy: 'server' },
       notifications: [],
       editSnapshot: null,
       unsavedChanges: true,

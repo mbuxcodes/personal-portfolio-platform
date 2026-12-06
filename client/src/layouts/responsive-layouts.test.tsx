@@ -105,6 +105,31 @@ describe('responsive classes', () => {
     expect(screen.getByRole('button', { name: 'Sign out' })).not.toHaveClass('hidden');
   });
 
+  it('admin layout: calls onSignOut, and while signing out says so and cannot be pressed', async () => {
+    let calls = 0;
+    const layout = (isSigningOut: boolean) => (page: React.ReactNode) => (
+      <AdminLayout
+        isSigningOut={isSigningOut}
+        onSignOut={() => {
+          calls += 1;
+        }}
+      >
+        {page}
+      </AdminLayout>
+    );
+
+    const idle = renderLayout(layout(false), '/admin');
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    expect(calls).toBe(1);
+    idle.unmount();
+
+    renderLayout(layout(true), '/admin');
+    const busy = screen.getByRole('button', { name: 'Signing out…' });
+    expect(busy).toBeDisabled();
+    await userEvent.click(busy);
+    expect(calls).toBe(1);
+  });
+
   it('sign-in layout: fills a phone and stops at a maximum width', () => {
     renderLayout(layouts['sign-in'].layout, '/admin/sign-in');
 

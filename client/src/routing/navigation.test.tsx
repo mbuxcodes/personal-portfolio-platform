@@ -1,12 +1,10 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
-import { createMemoryRouter, RouterProvider } from 'react-router';
+import { act, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { appRoutes } from '@/routing/app-routes';
+import { renderRoutes } from '@/test/render-routes';
 
 async function renderAt(path: string) {
-  const router = createMemoryRouter(appRoutes, { initialEntries: [path] });
-
-  render(<RouterProvider router={router} />);
+  // The Admin is signed in, so the admin pages this file visits are shown.
+  const { router } = renderRoutes(path, { session: 'signed-in' });
   await screen.findByRole('heading', { level: 1 });
 
   return router;

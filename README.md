@@ -64,6 +64,8 @@ npm run dev
 | `npm run build`   | Type check and produce the production build in `dist/`     |
 | `npm run preview` | Serve the production build locally (http://localhost:4173) |
 
+The development server sends every `/api` request to the server on `http://localhost:5000` (set `API_PROXY_TARGET` to change it), so the browser sees one address, as it will in production. Run the server too, with `SITE_URL=http://localhost:5173` in `server/.env`, to use the admin area at `/admin`.
+
 Imports from `client/src` use the `@/` alias, for example `@/shared-ui/button`. The client environment template is [`client/.env.example`](client/.env.example). It lists public build-time values only and currently defines none.
 
 ## Run the server
@@ -187,17 +189,29 @@ If a reset reports that the password was changed but ending the sessions did not
 
 Tests do not use the development database. They start a real MongoDB server on a free port, with the storage engine Atlas uses, and remove it afterwards. The server version is `config.mongodbMemoryServer.version` in `server/package.json`, and the production cluster must run the same major version, so confirm it when the Atlas tier is chosen (TD-041). The install step and the first test run download the server files, so they need network access. Each test file that uses the database runs in its own process, because the library's connection is process-wide.
 
+### Browser tests
+
+The browser tests (Playwright, M5.5) run the real application in Chromium: a real MongoDB server on a free port, the owner account made by the operations tool, the real server, and the client through the Vite proxy. Nothing is mocked. They do not use your development database or your `server/.env`.
+
+```bash
+cd client
+npx playwright install chromium   # once
+npm run test:e2e
+```
+
+The first run downloads the database binary like the server tests do. The tests use ports 5100 (server) and 5174 (client), and a browser sandbox that cannot reach those ports will fail to start.
+
 ### Session cookies in local development
 
 The session cookies (`access_credential` and `renewal_credential`, M5.1) always carry `HttpOnly`, `Secure`, and `SameSite=Strict`, in every environment. `Secure` is not a setting, so a development configuration cannot reach production by mistake. The server sends the flag even over plain `http://localhost`. What happens next depends on the browser, and this is what was checked (December 2026):
 
-| Check                                                                                                                  | Result                                                                        | How it was verified                                                       |
-| ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| The server sends `Secure` on a plain `http://` response                                                                | Yes, on both cookies, set and cleared                                         | Automated test, and the raw headers read with `curl` over http            |
-| `curl` 8.5 stores and returns the cookie for `http://localhost` and `http://127.0.0.1`                                 | Yes. The access cookie came back on `/api/v1/...`. The renewal cookie did not | Run by hand against a throwaway Express server that used the helpers      |
-| Chrome and Firefox accept and send a `Secure` cookie from `http://localhost`                                           | Yes: Chrome 89 and later, Firefox 75 and later                                | Documented by MDN and the browser bug trackers. Not run in a browser here |
-| Safari accepts a `Secure` cookie from `http://localhost`                                                               | **No.** The header is ignored with no error, so sign-in appears not to stick  | Reported in WebKit bug 232088 (open). Not run in Safari here              |
-| A `Secure` cookie from `http://` on any other host, such as a phone on `http://192.168.x.x:5000` or a custom host name | Not stored by any browser                                                     | MDN: insecure sites cannot set `Secure` cookies (Chrome 52, Firefox 52)   |
+| Check                                                                                                                  | Result                                                                        | How it was verified                                                                                                        |
+| ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| The server sends `Secure` on a plain `http://` response                                                                | Yes, on both cookies, set and cleared                                         | Automated test, and the raw headers read with `curl` over http                                                             |
+| `curl` 8.5 stores and returns the cookie for `http://localhost` and `http://127.0.0.1`                                 | Yes. The access cookie came back on `/api/v1/...`. The renewal cookie did not | Run by hand against a throwaway Express server that used the helpers                                                       |
+| Chrome and Firefox accept and send a `Secure` cookie from `http://localhost`                                           | Yes: Chrome 89 and later, Firefox 75 and later                                | Chromium: run by the browser test (M5.5), which signs in and checks both cookies. Firefox: documented by MDN, not run here |
+| Safari accepts a `Secure` cookie from `http://localhost`                                                               | **No.** The header is ignored with no error, so sign-in appears not to stick  | Reported in WebKit bug 232088 (open). Not run in Safari here                                                               |
+| A `Secure` cookie from `http://` on any other host, such as a phone on `http://192.168.x.x:5000` or a custom host name | Not stored by any browser                                                     | MDN: insecure sites cannot set `Secure` cookies (Chrome 52, Firefox 52)                                                    |
 
 What to do:
 

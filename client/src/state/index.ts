@@ -2,8 +2,15 @@ export { useAppDispatch, useAppSelector, useAppStore } from './hooks';
 export { createAppStore, store } from './store';
 export type { AppDispatch, AppStore, RootState } from './store';
 
-export { sessionEnded, sessionStarted, selectSessionStatus } from './session-slice';
-export type { SessionState, SessionStatus } from './session-slice';
+export {
+  selectSessionEndedBy,
+  selectSessionStatus,
+  sessionEnded,
+  sessionNotFound,
+  sessionSignedOut,
+  sessionStarted,
+} from './session-slice';
+export type { SessionEndedBy, SessionState, SessionStatus } from './session-slice';
 
 export {
   MAX_NOTIFICATIONS,
@@ -27,3 +34,5 @@ export {
   unsavedChangesCleared,
   unsavedChangesMarked,
 } from './unsaved-changes-slice';
+
+export { useRestoredEdit, useSnapshotOnSessionExpiry } from './use-edit-snapshot';

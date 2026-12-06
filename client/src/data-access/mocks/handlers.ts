@@ -36,6 +36,7 @@ export const defaultHandlers: RequestHandler[] = [
   http.post(apiUrl('auth/refresh'), () => new HttpResponse(null, { status: 204 })),
   http.post(apiUrl('auth/logout'), () => new HttpResponse(null, { status: 204 })),
   http.get(apiUrl('auth/me'), () => HttpResponse.json(currentUserResponse)),
+  http.put(apiUrl('auth/password'), () => new HttpResponse(null, { status: 204 })),
 
   // Public (Section 6)
   http.get(apiUrl('settings'), () => HttpResponse.json(publicSettingsResponse)),

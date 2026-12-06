@@ -24,7 +24,7 @@ const layers = {
 };
 
 export default defineConfig([
-  globalIgnores(['dist', 'coverage']),
+  globalIgnores(['dist', 'coverage', 'test-results', 'playwright-report']),
 
   js.configs.recommended,
   ...tseslint.configs.recommended,
@@ -41,6 +41,12 @@ export default defineConfig([
       ...reactHooks.configs.recommended.rules,
       'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
     },
+  },
+
+  {
+    // The browser tests and their configuration run in Node, outside the application's layers.
+    files: ['e2e/**/*.ts', 'playwright.config.ts'],
+    languageOptions: { globals: globals.node },
   },
 
   {

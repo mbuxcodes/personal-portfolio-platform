@@ -1,16 +1,16 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
-import { createMemoryRouter, RouterProvider } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { PUBLIC_NAVIGATION } from '@/layouts';
-import { appRoutes } from './app-routes';
+import { renderRoutes } from '@/test/render-routes';
 import { PUBLIC_ROUTE_TABLE } from './public-route-table';
 
 function renderAt(path: string) {
-  const router = createMemoryRouter(appRoutes, { initialEntries: [path] });
+  const isGuarded = path.startsWith('/admin') && path !== '/admin/sign-in';
+  const session = path === '/admin/sign-in' ? 'signed-out' : isGuarded ? 'signed-in' : undefined;
 
-  return { router, ...render(<RouterProvider router={router} />) };
+  return renderRoutes(path, { session });
 }
 
 describe('layouts in the routes', () => {

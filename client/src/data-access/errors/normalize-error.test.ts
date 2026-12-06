@@ -19,6 +19,7 @@ describe('normalizeError: contract error bodies', () => {
       message: error.message,
       details: 'details' in error ? error.details : [],
       requestId: error.requestId,
+      ...('retryAfterSeconds' in error ? { retryAfterSeconds: error.retryAfterSeconds } : {}),
     });
   });
 
@@ -178,5 +179,36 @@ describe('isApiError', () => {
     expect(isApiError(notFoundError)).toBe(false);
     expect(isApiError({ status: 404, data: notFoundError })).toBe(false);
     expect(isApiError(null)).toBe(false);
+  });
+});
+
+describe('normalizeError: the wait of a blocked sign-in', () => {
+  const blocked = (retryAfterSeconds: unknown) => ({
+    status: 429,
+    data: {
+      error: {
+        code: 'SIGN_IN_TEMPORARILY_BLOCKED',
+        message: 'Too many failed attempts. Please try again later.',
+        retryAfterSeconds,
+        requestId: 'req_1',
+      },
+    },
+  });
+
+  it('keeps the seconds the server named', () => {
+    expect(normalizeError(blocked(900)).retryAfterSeconds).toBe(900);
+  });
+
+  it('rounds a part of a second up, so the Admin is never told to retry too early', () => {
+    expect(normalizeError(blocked(89.2)).retryAfterSeconds).toBe(90);
+  });
+
+  it.each([
+    ['text', '900'],
+    ['negative', -1],
+    ['not a number', Number.NaN],
+    ['missing', undefined],
+  ])('leaves the wait out when it is %s', (_name, value) => {
+    expect(normalizeError(blocked(value))).not.toHaveProperty('retryAfterSeconds');
   });
 });

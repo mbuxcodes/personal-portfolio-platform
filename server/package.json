@@ -26,6 +26,7 @@
     "start": "node dist/index.js",
     "ops": "tsx --conditions=source --env-file-if-exists=.env src/ops.ts",
     "ops:start": "node dist/ops.js",
+    "e2e:server": "tsx --conditions=source test/e2e-server.ts",
     "type-check": "tsc --noEmit",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",

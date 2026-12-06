@@ -1,18 +1,19 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import { axe } from 'jest-axe';
-import { createMemoryRouter, matchPath, RouterProvider } from 'react-router';
+import { matchPath } from 'react-router';
 import { describe, expect, it } from 'vitest';
-import { appRoutes } from '@/routing/app-routes';
 import { publicRoutes } from '@/routing/public-routes';
 import { PUBLIC_ROUTE_TABLE } from '@/routing/public-route-table';
+import { renderRoutes } from '@/test/render-routes';
 
 const SITE = 'Muhammad Bux Brohi';
 
+/** Admin pages other than sign-in are shown to a signed-in Admin. Sign-in is shown to a visitor. */
 function renderAt(path: string) {
-  const router = createMemoryRouter(appRoutes, { initialEntries: [path] });
-  const view = render(<RouterProvider router={router} />);
+  const isGuarded = path.startsWith('/admin') && path !== '/admin/sign-in';
+  const session = path === '/admin/sign-in' ? 'signed-out' : isGuarded ? 'signed-in' : undefined;
 
-  return { router, ...view };
+  return renderRoutes(path, { session });
 }
 
 // [address, main heading, document title]

@@ -12,11 +12,12 @@ const NAVIGATION_ID = 'admin-navigation';
 export interface AdminLayoutProps {
   children: ReactNode;
   /**
-   * Called when the Admin presses Sign out. Authentication is built in M5, so for now nothing
-   * is passed and the button does nothing. The button is always present, on every page and at
+   * Called when the Admin presses Sign out. The button is always present, on every page and at
    * every width (FR-AUTH-007).
    */
   onSignOut?: () => void;
+  /** True while signing out: the button says so and cannot be pressed again. */
+  isSigningOut?: boolean;
 }
 
 /**
@@ -29,7 +30,7 @@ export interface AdminLayoutProps {
  *   menu button that reports `aria-expanded` and closes on Escape or after a page change.
  * - The current area carries `aria-current="page"` and is filled, not only colored.
  */
-export function AdminLayout({ children, onSignOut }: AdminLayoutProps) {
+export function AdminLayout({ children, onSignOut, isSigningOut = false }: AdminLayoutProps) {
   const { pathname } = useLocation();
   const { isOpen, toggle, buttonRef } = useMenu();
 
@@ -52,8 +53,8 @@ export function AdminLayout({ children, onSignOut }: AdminLayoutProps) {
             >
               Menu
             </Button>
-            <Button variant="secondary" onClick={onSignOut}>
-              Sign out
+            <Button variant="secondary" onClick={onSignOut} disabled={isSigningOut}>
+              {isSigningOut ? 'Signing out…' : 'Sign out'}
             </Button>
           </div>
         </div>

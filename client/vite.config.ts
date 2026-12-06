@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
@@ -9,6 +9,14 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
+    },
+  },
+
+  server: {
+    // The browser sees one address, as in production, so the API is reached through it. Cookies and
+    // the cross-site check then behave as they will when the server serves the client.
+    proxy: {
+      '/api': { target: process.env['API_PROXY_TARGET'] ?? 'http://localhost:5000' },
     },
   },
 
@@ -20,6 +28,8 @@ export default defineConfig({
 
   test: {
     globals: true,
+    // The browser tests under e2e/ are run by Playwright, not by Vitest.
+    exclude: [...configDefaults.exclude, 'e2e/**'],
     environment: 'jsdom',
     setupFiles: './src/test/setup.ts',
     // Style files are not processed in tests, except when a test reads one as text (`?raw`),

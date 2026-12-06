@@ -293,7 +293,8 @@ A new capability follows the same pattern, which keeps the structure predictable
 - An address for a draft, removed, or unknown record shows the not-found page, and the server returns the matching status (ADR-14).
 - The admin area is never linked from public pages (FR-AUTH-008).
 - Routing includes a guard for unsaved changes (FR-ADMIN-GEN-002).
-- After the Admin signs in, they return to the page they were on, or to the Dashboard (FR-AUTH-006).
+- After the Admin signs in, they return to the page they were on, or to the Dashboard (FR-AUTH-006). The address travels in the router's location state and is accepted only when it is an admin address of this site. After the Admin's own sign-out the next sign-in starts at the Dashboard.
+- Admin pages carry a `robots` meta tag with `noindex, nofollow` while they are on screen (FR-AUTH-008, ADR-14). The server's no-index header and the pre-launch switch belong to Web Delivery (M6.2, M13.1).
 
 ### 6.4 Global state
 
@@ -301,7 +302,7 @@ Global client state is limited to things that are not server data.
 
 | State | Why Client-Side |
 | --- | --- |
-| **Session status** | Whether an Admin session is active (unknown, signed in, or signed out). Derived from the current-user call, and set to signed out on session end. The current Admin's details are read from the current-user query, never copied here |
+| **Session status** | Whether an Admin session is active (unknown, signed in, or signed out), and how this tab learned that it ended (by the server, or by the Admin signing out). Derived from the current-user call, which is made once when the admin area is first opened, so a visitor to the public site never calls it. It is set to signed out on session end. The current Admin's details are read from the current-user query, never copied here |
 | **Notifications** | Success and failure messages after actions (FR-ADMIN-GEN-001) |
 | **Pending edit snapshot** | Form content held in memory when a session ends during editing, restored after sign-in (ADR-22) |
 | **Unsaved-changes flag** | Whether the current form has unsaved changes |
@@ -1229,7 +1230,7 @@ No earlier decision was changed, and no feature was added or removed. The items 
 | A-3 | `API_DESIGN.md` **K-11**: SEO delivery | Web Delivery fills in page metadata, returns correct not-found statuses, and marks the admin area no-index (ADR-14). Public page content is still rendered by the client | None to the API. **Owner to confirm** one optional element: a sitemap listing published pages, served by Web Delivery outside `/api`. It supports FR-SEO-001, and `API_DESIGN.md` Section 4.4 already treats search-engine feeds as outside the API. Crawler rules deliberately do not list the admin address, so as not to reveal it |
 | A-4 | `DATABASE_DESIGN.md` **C-9** and `API_DESIGN.md` **OI-3**: effect of password change and sign-out on sessions | Password change ends all other sessions. The requesting session receives new credentials. Sign-out ends sessions everywhere (Section 9). Lifetimes remain Technical Decisions | Clarify `DATABASE_DESIGN.md` 6.1 and `API_DESIGN.md` Section 5.5 to state these behaviors |
 | A-5 | `API_DESIGN.md` **OI-1**: article content format | **Still open.** Architecture states constraints only: one text field, safe to display, the images used must be listable from the record (Section 13.3). The format is a Technical Decisions item. ADM-ART-11 and ADM-ART-12 remain provisional | Update `API_DESIGN.md` Sections 6.7 and 7.7 after the decision |
-| A-6 | `USER_FLOWS.md` **G-1**: loss of unsaved work when a session ends | Unsaved form content is held in memory and restored after sign-in (ADR-22). Not preserved across a page reload | None to requirements. **Owner to confirm**, since FR-AUTH-006 only says the Admin is directed to sign in |
+| A-6 | `USER_FLOWS.md` **G-1**: loss of unsaved work when a session ends | Unsaved form content is held in memory and restored after sign-in (ADR-22). Not preserved across a page reload | None to requirements. **Confirmed by the owner (G-O7) and built in M5.5**, since FR-AUTH-006 only says the Admin is directed to sign in |
 
 ### 26.2 Interpretations
 

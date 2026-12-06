@@ -6,6 +6,8 @@
  * (ADR-02). Nothing in the main bundle may import this file, or any admin feature,
  * statically.
  */
+export { AdminGuard } from './admin-guard';
+export { AdminSessionRoute } from './admin-session-route';
 export { AccountPage, SignInPage } from '@/features/admin/authentication';
 export { ArticlesManagementPage } from '@/features/admin/articles';
 export { CertificationsManagementPage } from '@/features/admin/certifications';

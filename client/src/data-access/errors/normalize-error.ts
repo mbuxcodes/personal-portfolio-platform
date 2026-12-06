@@ -72,6 +72,13 @@ function readDetails(value: unknown): ApiFieldDetail[] {
   return details;
 }
 
+/** The wait the server named, or `undefined` when it sent none or something that is not a wait. */
+function readRetryAfterSeconds(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+    ? Math.ceil(value)
+    : undefined;
+}
+
 /** The wording for a failure whose body gave none, chosen from the HTTP status. */
 function messageForStatus(status: number): string {
   return status >= 500 ? SERVER_TROUBLE_MESSAGE : UNKNOWN_ERROR_MESSAGE;
@@ -93,12 +100,15 @@ function fromResponse(status: number, data: unknown): ApiError {
     );
   }
 
+  const retryAfterSeconds = readRetryAfterSeconds(body.retryAfterSeconds);
+
   return {
     // A code this client does not know is not a code it can act on, so it is treated as unknown.
     code: isServerErrorCode(body.code) ? body.code : 'UNKNOWN_ERROR',
     message: isNonEmptyString(body.message) ? body.message : messageForStatus(status),
     details: readDetails(body.details),
     requestId: isNonEmptyString(body.requestId) ? body.requestId : null,
+    ...(retryAfterSeconds === undefined ? {} : { retryAfterSeconds }),
   };
 }
 

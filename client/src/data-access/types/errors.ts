@@ -90,4 +90,9 @@ export interface ApiError {
   message: string;
   details: readonly ApiFieldDetail[];
   requestId: string | null;
+  /**
+   * Seconds until sign-in is allowed again. Present only with `SIGN_IN_TEMPORARILY_BLOCKED`
+   * (Section 5.3), and only when the server sent a usable number.
+   */
+  retryAfterSeconds?: number;
 }

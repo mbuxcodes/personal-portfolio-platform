@@ -18,12 +18,12 @@ Why:
 
 Exactly four slices, plus the server-state cache that RTK Query mounts under the `api` key (M3.4). Each slice is client-only: it describes this browser tab, not the server's records. The cache is the one place server data lives; see `DATA_ACCESS.md`.
 
-| Slice (`state` key) | File                             | Holds                                                                                 | Why it is client-side                                                              |
-| ------------------- | -------------------------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `session`           | `state/session-slice.ts`         | `status`: `unknown`, `signed-in`, or `signed-out`                                     | Whether this tab has a session. Who the Admin is comes from the current-user query |
-| `notifications`     | `state/notifications-slice.ts`   | A short list of `{ id, kind, message }`. Text only, at most 5                         | Messages after actions (FR-ADMIN-GEN-001)                                          |
-| `editSnapshot`      | `state/edit-snapshot-slice.ts`   | `null`, or `{ path, values }`: the form content when the session ended during editing | Restored after sign-in (ADR-22)                                                    |
-| `unsavedChanges`    | `state/unsaved-changes-slice.ts` | `true` or `false`                                                                     | Whether the form on screen has unsaved changes (FR-ADMIN-GEN-002)                  |
+| Slice (`state` key) | File                             | Holds                                                                                          | Why it is client-side                                                                                                      |
+| ------------------- | -------------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `session`           | `state/session-slice.ts`         | `status`: `unknown`, `signed-in`, or `signed-out`, and `endedBy`: `server`, `admin`, or `null` | Whether this tab has a session, and how it learned the session is over. Who the Admin is comes from the current-user query |
+| `notifications`     | `state/notifications-slice.ts`   | A short list of `{ id, kind, message }`. Text only, at most 5                                  | Messages after actions (FR-ADMIN-GEN-001)                                                                                  |
+| `editSnapshot`      | `state/edit-snapshot-slice.ts`   | `null`, or `{ path, values }`: the form content when the session ended during editing          | Restored after sign-in (ADR-22)                                                                                            |
+| `unsavedChanges`    | `state/unsaved-changes-slice.ts` | `true` or `false`                                                                              | Whether the form on screen has unsaved changes (FR-ADMIN-GEN-002)                                                          |
 
 `state/store.ts` builds the store (the four slices, the `api` cache and its middleware) and `state/hooks.ts` has the typed hooks. `store.ts` is the only file in `state/` that may import the data-access layer, and it hands the layer the one action it needs (`endSession`) as the thunk `extraArgument`. The layer never imports `state/`. Import everything through `@/state`, and use `useAppDispatch` and `useAppSelector`, never the plain React Redux hooks.
 
@@ -36,6 +36,21 @@ The snapshot (ADR-22) exists only in the memory of the open page.
 - The store keeps its own copy of the content, so the form's object stays editable.
 - It is cleared as soon as the content has been restored (`editSnapshotCleared`).
 - It holds the page (`path`) so content is restored only on the page it came from.
+
+### How the edit snapshot is used (M5.5)
+
+A form that holds work worth keeping uses two hooks from `@/state`, and nothing else:
+
+```tsx
+const restored = useRestoredEdit();
+const [values, setValues] = useState(restored ?? initialValues);
+useSnapshotOnSessionExpiry(values);
+```
+
+- `useSnapshotOnSessionExpiry` keeps `values` in the `editSnapshot` slice at the moment the server ends the session (`endedBy` becomes `server`), but only when the form has unsaved changes. The Admin's own sign-out (`endedBy` is `admin`) keeps nothing. Its store subscriber writes to the store only, never to storage.
+- `useRestoredEdit` returns the content on the page it was kept for, once. It clears the snapshot as soon as the form has mounted with it, and marks the form as having unsaved changes again.
+- The sign-in page clears a snapshot that belongs to a page other than the one the Admin returns to, so it can never appear later by surprise.
+- Never put a password in `values`. The account page does not use these hooks.
 
 ### Notifications
 

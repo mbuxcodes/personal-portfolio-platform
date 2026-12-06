@@ -1,6 +1,5 @@
 import type { ComponentType } from 'react';
 import type { RouteObject } from 'react-router';
-import { AdminGuard } from './admin-guard';
 import { SignInLayoutRoute } from './layout-routes';
 
 type AdminPages = typeof import('./admin-pages');
@@ -14,13 +13,18 @@ function adminPage(pick: (pages: AdminPages) => ComponentType) {
 }
 
 /**
- * The admin routes. Sign-in is open and sits in the sign-in layout. Every other page sits behind
- * the guard, which also supplies the admin layout. Unknown addresses under `/admin` fall through
- * to the not-found route.
+ * The admin routes. The whole area sits under the session check, which finds out whether the Admin
+ * has a session before anything is shown. Sign-in is open and sits in the sign-in layout. Every
+ * other page sits behind the guard, which also supplies the admin layout. Unknown addresses under
+ * `/admin` fall through to the not-found route.
+ *
+ * The session check and the guard load with the admin pages, so the public site never downloads
+ * them (ADR-02).
  */
 export const adminRoutes: RouteObject[] = [
   {
     path: ADMIN_BASE_PATH,
+    lazy: adminPage((pages) => pages.AdminSessionRoute),
     children: [
       {
         path: 'sign-in',
@@ -28,7 +32,7 @@ export const adminRoutes: RouteObject[] = [
         children: [{ index: true, lazy: adminPage((pages) => pages.SignInPage) }],
       },
       {
-        Component: AdminGuard,
+        lazy: adminPage((pages) => pages.AdminGuard),
         children: [
           { index: true, lazy: adminPage((pages) => pages.DashboardPage) },
           { path: 'projects', lazy: adminPage((pages) => pages.ProjectsManagementPage) },

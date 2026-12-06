@@ -1616,17 +1616,17 @@ Authentication is only useful when the Admin can use it. This milestone also pro
 
 **Tasks**
 
-- [ ] Complete gate G-O7.
-- [ ] Add the authentication endpoints (sign-in, renewal, sign-out, current user, password change) to the data-access layer.
-- [ ] Build the sign-in page: form with validation, loading, prevention of double submission, accessible error display, and the blocked state with the retry time.
-- [ ] Load the session state at application start from the current-user call.
-- [ ] Replace the guard placeholder: unauthenticated visitors to admin routes go to sign-in, and return to the intended page afterward.
-- [ ] Wire the sign-out control in the admin layout.
-- [ ] Implement session-end handling: show the session-ended message (FR-AUTH-006), keep the pending edit snapshot in memory, and restore the entered content after sign-in on the same page (ADR-22).
-- [ ] Build the account page with the password change form and its error mapping.
-- [ ] Mark admin pages no-index and keep them unlinked from public navigation (FR-AUTH-008).
-- [ ] Set up the end-to-end tool against a locally running server and database. Write the first end-to-end test: sign in, see the Dashboard placeholder, sign out.
-- [ ] Test: component and integration tests with the mock layer, the expiry and restore flow using a test form, accessibility checks.
+- [x] Complete gate G-O7.
+- [x] Add the authentication endpoints (sign-in, renewal, sign-out, current user, password change) to the data-access layer.
+- [x] Build the sign-in page: form with validation, loading, prevention of double submission, accessible error display, and the blocked state with the retry time.
+- [x] Load the session state at application start from the current-user call. (Made when the admin area is first opened, see `ARCHITECTURE_DESIGN.md` Section 6.4.)
+- [x] Replace the guard placeholder: unauthenticated visitors to admin routes go to sign-in, and return to the intended page afterward.
+- [x] Wire the sign-out control in the admin layout.
+- [x] Implement session-end handling: show the session-ended message (FR-AUTH-006), keep the pending edit snapshot in memory, and restore the entered content after sign-in on the same page (ADR-22).
+- [x] Build the account page with the password change form and its error mapping.
+- [x] Mark admin pages no-index and keep them unlinked from public navigation (FR-AUTH-008).
+- [x] Set up the end-to-end tool against a locally running server and database. Write the first end-to-end test: sign in, see the Dashboard placeholder, sign out.
+- [x] Test: component and integration tests with the mock layer, the expiry and restore flow using a test form, accessibility checks.
 
 **Deliverables**
 
@@ -1634,9 +1634,9 @@ Authentication is only useful when the Admin can use it. This milestone also pro
 
 **Definition of Done**
 
-- [ ] A browser test signs in and out against the real server.
-- [ ] A test simulates session expiry during form editing, signs in again, and finds the entered content restored.
-- [ ] Sign-in and account pages have no accessibility violations.
+- [x] A browser test signs in and out against the real server.
+- [x] A test simulates session expiry during form editing, signs in again, and finds the entered content restored.
+- [x] Sign-in and account pages have no accessibility violations.
 
 **Git Commit Boundary**
 Commit when the end-to-end and restore tests pass: `feat(client): admin sign-in, session handling and account page (M5.5)`.
