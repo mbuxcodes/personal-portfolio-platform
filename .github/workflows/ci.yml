@@ -1,0 +1,191 @@
+# Continuous integration (M6.1).
+#
+# Runs the same checks as the local commands on every pull request to `main` and on every push to
+# `main`. It checks only. It does not deploy, publish, or use any secret (deployment is M6.4).
+#
+# Checks to mark as required in branch protection (see README, "Continuous integration"):
+#   - Client checks
+#   - Server checks
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# The jobs only read the repository. Nothing here needs more.
+permissions:
+  contents: read
+
+# A new push to a pull request replaces the run in progress for it. Runs on `main` always finish.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # The root `prepare` script installs the Husky hooks, which have no use in CI.
+  HUSKY: '0'
+  # Advisories are reported by their own job. They are not looked up during installs.
+  NPM_CONFIG_AUDIT: 'false'
+  NPM_CONFIG_FUND: 'false'
+
+jobs:
+  client:
+    name: Client checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # The Node version comes from `.nvmrc`, the file `engines` in every package.json matches.
+      # Only npm's download cache is stored, keyed by the lockfiles, never `node_modules`.
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            client/package-lock.json
+
+      # Prettier is installed once, at the root, and the client's `format:check` finds it there.
+      - name: Install root tooling from the lockfile
+        run: npm ci
+
+      - name: Install client dependencies from the lockfile
+        run: npm ci --prefix client
+
+      - name: Lint
+        run: npm run lint
+        working-directory: client
+
+      - name: Format check
+        run: npm run format:check
+        working-directory: client
+
+      - name: Type check
+        run: npm run type-check
+        working-directory: client
+
+      - name: Test
+        run: npm test
+        working-directory: client
+
+      - name: Build
+        run: npm run build
+        working-directory: client
+
+  server:
+    name: Server checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+
+      - name: Install root tooling from the lockfile
+        run: npm ci
+
+      - name: Install server dependencies from the lockfile
+        run: npm ci --prefix server
+
+      # The server tests start a real MongoDB server (mongodb-memory-server, TD-048) at the version
+      # pinned in `server/package.json`. No database service is needed, and none would be used.
+      # The downloaded server files are cached by that version, so most runs skip the download.
+      - name: Read the pinned MongoDB version
+        id: mongodb
+        run: echo "version=$(node -p "require('./server/package.json').config.mongodbMemoryServer.version")" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the MongoDB server files
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ runner.temp }}/mongodb-binaries
+          key: mongodb-${{ runner.os }}-${{ runner.arch }}-${{ steps.mongodb.outputs.version }}
+
+      - name: Lint
+        run: npm run lint
+        working-directory: server
+
+      - name: Format check
+        run: npm run format:check
+        working-directory: server
+
+      - name: Type check
+        run: npm run type-check
+        working-directory: server
+
+      - name: Test
+        run: npm test
+        working-directory: server
+        env:
+          MONGOMS_DOWNLOAD_DIR: ${{ runner.temp }}/mongodb-binaries
+
+      - name: Build
+        run: npm run build
+        working-directory: server
+
+  # Reports known advisories for the three lockfiles (TD-038). It reads the lockfiles only, so it
+  # needs no install and no secret. It reports and does not block: see README, "Dependency
+  # advisories", for why, and for how to make it block.
+  advisories:
+    name: Dependency advisories
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Audit the lockfiles
+        env:
+          NPM_CONFIG_AUDIT: 'true'
+        run: |
+          findings=0
+          {
+            echo '## Dependency advisories'
+            echo
+            echo 'Report only. `npm audit` reads each lockfile and asks the npm registry for known advisories.'
+          } >> "$GITHUB_STEP_SUMMARY"
+          for area in . client server; do
+            label="${area/#./repository root}"
+            echo "::group::npm audit: $label"
+            report="$(cd "$area" && npm audit --package-lock-only 2>&1)" && status=0 || status=$?
+            echo "$report"
+            echo "::endgroup::"
+            {
+              echo
+              echo "### $label"
+              echo
+              echo '```text'
+              echo "$report"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            if [ "$status" -ne 0 ]; then
+              findings=1
+              echo "::warning title=Dependency advisories::npm audit reports advisories in $label. See the job summary."
+            fi
+          done
+          if [ "$findings" -eq 0 ]; then
+            echo 'No advisories were reported.'
+          fi

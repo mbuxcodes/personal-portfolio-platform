@@ -1,5 +1,7 @@
 # Personal Portfolio Platform
 
+[![CI](https://github.com/mbuxcodes/personal-portfolio-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/mbuxcodes/personal-portfolio-platform/actions/workflows/ci.yml)
+
 Production-level full stack personal portfolio platform.
 
 ## Status
@@ -223,6 +225,41 @@ What to do:
 ## Git hooks
 
 `npm ci` at the root installs two hooks. On commit, staged files are formatted and linted, and a lint error or a layer-boundary violation blocks the commit. On push, the type check runs in both areas. See [`docs/COMMIT_CONVENTIONS.md`](docs/COMMIT_CONVENTIONS.md).
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every pull request to `main` and on every push to `main`. It only checks: it deploys nothing, and it uses no secret and no token beyond read access to the repository (deployment is M6.4).
+
+| Job (check name)        | What it runs, in order                                                                         |
+| ----------------------- | ---------------------------------------------------------------------------------------------- |
+| `Client checks`         | `lint`, `format:check`, `type-check`, `test`, `build` in `client/`                             |
+| `Server checks`         | `lint`, `format:check`, `type-check`, `test`, `build` in `server/`, with a real MongoDB server |
+| `Dependency advisories` | `npm audit` for the three lockfiles, reported in the job log and summary (see below)           |
+
+How it matches local work:
+
+- The steps are the scripts you run locally. Nothing is skipped, retried, or allowed to fail.
+- Node comes from `.nvmrc`. Dependencies are installed with `npm ci` from the lockfiles. The root install comes first because Prettier lives at the root and the `format:check` scripts of both areas use it.
+- Only npm's download cache is stored, keyed by the lockfiles. `node_modules` is never cached.
+- The server tests start their own MongoDB server through `mongodb-memory-server`, exactly as they do locally, so the workflow has no database service. The downloaded server files are cached by the version in `config.mongodbMemoryServer.version`, so a change of that version changes the cache key.
+- The browser tests (`npm run test:e2e`) are not part of M6.1 and do not run in CI.
+
+### Required status checks (set in GitHub, not in code)
+
+Branch protection is a repository setting, so it cannot be committed. After the workflow has run once (a check is offered only after it has reported), open **Settings, Branches** (or **Rules, Rulesets**) and add a rule for `main` that:
+
+1. Requires a pull request before merging, with no direct pushes.
+2. Requires status checks to pass before merging, and requires branches to be up to date.
+3. Marks **`Client checks`** and **`Server checks`** as required.
+4. Blocks force pushes and requires linear history, as the roadmap's branching strategy states.
+
+`Dependency advisories` is deliberately not required: see below.
+
+### Dependency advisories
+
+The `Dependency advisories` job runs `npm audit --package-lock-only` in the repository root, `client/`, and `server/` (TD-038). It reads the lockfiles and asks the npm registry for known advisories, so it needs no install and no secret. The full report is in the job log and in the run summary, and a warning appears on the run when anything is found.
+
+It reports and does not block. The registry's advisory data changes without any change to this repository, so a blocking check would make unrelated pull requests fail on the day an advisory is published. Review the report when it changes, and decide each finding as a dependency update under TD-038. To make it block, run `npm audit --package-lock-only --omit=dev --audit-level=high` in the job and let its exit code fail the step, then require the job.
 
 ## Commit conventions
 

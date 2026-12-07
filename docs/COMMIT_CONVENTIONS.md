@@ -46,6 +46,6 @@ Two local hooks run through Husky:
 | `pre-commit` | Formats the staged files with Prettier, then lints the staged code with the ESLint configuration of its own area. A lint error, including a layer-boundary violation, blocks the commit |
 | `pre-push`   | Runs the type check in both areas                                                                                                                                                       |
 
-The hooks are local only. Continuous integration is Milestone 6.1.
+The hooks are local only and can be skipped. The same checks run again on every pull request in continuous integration (`.github/workflows/ci.yml`, Milestone 6.1), and `main` requires them before a merge.
 
 A check that validates the commit message format is optional in the roadmap, and none is installed. The format above is verified when the pull request is reviewed. If the check is wanted later, add commitlint with the conventional configuration and a `.husky/commit-msg` hook, and record the dependency in `TECHNICAL_DECISIONS.md` (TD-038).
