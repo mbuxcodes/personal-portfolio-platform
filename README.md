@@ -255,6 +255,8 @@ Branch protection is a repository setting, so it cannot be committed. After the 
 
 `Dependency advisories` is deliberately not required: see below.
 
+The active `main` ruleset currently requires `Client checks` and `Server checks`, and requires branches to be up to date before merging. `Dependency advisories` remains report-only.
+
 ### Dependency advisories
 
 The `Dependency advisories` job runs `npm audit --package-lock-only` in the repository root, `client/`, and `server/` (TD-038). It reads the lockfiles and asks the npm registry for known advisories, so it needs no install and no secret. The full report is in the job log and in the run summary, and a warning appears on the run when anything is found.
