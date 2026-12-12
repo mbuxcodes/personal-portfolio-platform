@@ -8,6 +8,8 @@ import {
   MULTIPART_OVERHEAD_BYTES,
   type BodyLimits,
 } from './body-limits.js';
+import { isAtOrUnder } from '#utils/path-prefix';
+import { createApiResponseHeaders } from './api-response-headers.js';
 import { createCrossSiteCheck } from './cross-site-check.js';
 import { createGroupRateLimiting, createRateLimiters, type RateLimiters } from './rate-limiting.js';
 import { createRequestTracing } from './request-tracing.js';
@@ -64,8 +66,12 @@ export interface RouteProtections {
 export interface PipelineOptions {
   logger: Logger;
   config: PipelineConfig;
-  /** The addresses of the groups that have their own limit. Everything else is counted as public. */
-  groupPaths: { auth: string; admin: string };
+  /**
+   * The API address space, and the addresses of the groups that have their own limit. Everything
+   * else under the API is counted as public. An address outside the API is not an API request:
+   * it is a page or a client file, and no API limit counts it.
+   */
+  groupPaths: { api: string; auth: string; admin: string };
   /** The session check of step 5, built by the caller because it needs the authentication service. */
   sessionGuard: RequestHandler;
 }
@@ -78,7 +84,7 @@ export interface PipelineOptions {
  * | Step | Stage                           | Installed here                                      |
  * | ---- | ------------------------------- | --------------------------------------------------- |
  * | 1    | Request identification          | request tracing (M2.3)                              |
- * | 2    | Secure transport and headers    | security headers, then encrypted-connection check  |
+ * | 2    | Secure transport and headers    | security headers, API response headers, then encrypted-connection check |
  * | 3    | Rate limiting                   | the limit of the route group the request is under   |
  * | 4    | Body limits and content type    | content type, size, JSON body                       |
  * | 5    | Session check                   | NOT HERE. Handed in; the admin group has it from creation (`createRouteGroups`) |
@@ -108,19 +114,31 @@ export function installPipeline(app: Express, options: PipelineOptions): RoutePr
       mediaCloudName: config.mediaCloudName,
     }),
   );
+  // No-index for the API, no-store for authentication and admin (M6.2). Set before any route or
+  // refusal answers, so the refusals that follow carry them too.
+  app.use(
+    createApiResponseHeaders({
+      apiPath: groupPaths.api,
+      noStorePaths: [groupPaths.auth, groupPaths.admin],
+    }),
+  );
   app.use(createSecureTransport({ environment: config.environment, siteUrl: config.siteUrl }));
   app.use(createResponseCompression());
 
-  // Step 3
-  app.use(
-    createGroupRateLimiting(
-      [
-        { pathPrefix: groupPaths.auth, limiter: limiters.auth },
-        { pathPrefix: groupPaths.admin, limiter: limiters.admin },
-      ],
-      limiters.publicRead,
-    ),
+  // Step 3. The limits are the API's (TD-027). A page and its client files are not API requests: a
+  // single page view fetches a dozen files, and counting them as public reads would use up the
+  // limit of 120 per minute within a few reloads.
+  const apiRateLimiting = createGroupRateLimiting(
+    [
+      { pathPrefix: groupPaths.auth, limiter: limiters.auth },
+      { pathPrefix: groupPaths.admin, limiter: limiters.admin },
+    ],
+    limiters.publicRead,
   );
+  app.use((request, response, next) => {
+    if (isAtOrUnder(request.path, groupPaths.api)) apiRateLimiting(request, response, next);
+    else next();
+  });
 
   // Step 4, then the cookie parsing that step 5 needs
   app.use(...createBodyLimits(config.bodyLimits));
