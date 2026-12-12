@@ -1,6 +1,8 @@
+import { fileURLToPath } from 'node:url';
 import { InvalidConfigurationError, loadConfig, type Config } from '#config/configuration';
 import { registerDatabaseHooks } from '#lifecycle/database-hooks';
 import { createHookRegistry } from '#lifecycle/hook-registry';
+import { hasClientBuild } from '#middleware/client-delivery';
 import { pipelineConfigOf } from '#middleware/pipeline';
 import { createSessionGuard } from '#middleware/session-guard';
 import { createAuthService } from '#modules/auth/auth.service';
@@ -23,6 +25,11 @@ const exit = (code: number): void => {
   process.stdout.write('', () => process.exit(code));
 };
 
+// The built client, next to the server in the repository: `client/dist`. This file is one level
+// below `server/` both as source (`src/`) and as the compiled output (`dist/`), so the same
+// address is right for `npm run dev` and `npm start`.
+const clientBuildDirectory = fileURLToPath(new URL('../../client/dist/', import.meta.url));
+
 let config: Config | undefined;
 try {
   config = loadConfig();
@@ -35,9 +42,23 @@ try {
   exit(1);
 }
 
+// Production delivers the client (M6.2). Without its build the server would start and answer the
+// API only, and every page address would fail, so it refuses to start instead.
+if (config?.runtime.environment === 'production' && !hasClientBuild(clientBuildDirectory)) {
+  createLogger({ write: writeToStandardOutput }).fatal('client_build_missing', {
+    directory: clientBuildDirectory,
+  });
+  exit(1);
+  config = undefined;
+}
+
 if (config) {
   const logger = await configureLogging({ config, write: writeToStandardOutput });
   const hooks = createHookRegistry(logger);
+
+  // Development usually has no build: the Vite server delivers the client and sends `/api` here.
+  const deliversClient = hasClientBuild(clientBuildDirectory);
+  if (!deliversClient) logger.info('client_delivery_disabled', { reason: 'no client build found' });
 
   // The database connects at startup, and the server does not start without it.
   registerDatabaseHooks({
@@ -66,5 +87,6 @@ if (config) {
     sessionGuard: createSessionGuard({ authService, logger }),
     registerRoutes: (groups, protections) =>
       registerAllRoutes(groups, protections, { authService, logger }),
+    clientBuildDirectory: deliversClient ? clientBuildDirectory : undefined,
   });
 }

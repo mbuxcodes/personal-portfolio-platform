@@ -1,7 +1,12 @@
 import { Router, type RequestHandler } from 'express';
 
+/**
+ * The address space that belongs to the API, whatever its version. Web Delivery never answers an
+ * address under it with the page shell (M6.2), so a future `/api/v2` is covered too.
+ */
+export const API_NAMESPACE_PATH = '/api';
 /** The base path of every API route. Nothing else in the server spells it out. */
-export const API_BASE_PATH = '/api/v1';
+export const API_BASE_PATH = `${API_NAMESPACE_PATH}/v1`;
 export const AUTH_GROUP_PATH = `${API_BASE_PATH}/auth`;
 export const ADMIN_GROUP_PATH = `${API_BASE_PATH}/admin`;
 /** The session-renewal route inside the auth group (AUTH-02): `POST /api/v1/auth/refresh`. */

@@ -11,6 +11,8 @@ export interface PipelineAppOptions {
   /** The step 5 guard. Defaults to one that lets every request through (see `allowAnySession`). */
   sessionGuard?: AppOptions['sessionGuard'];
   registerRoutes?: AppOptions['registerRoutes'];
+  /** The built client to deliver. Left out, the application is the API alone. */
+  clientBuildDirectory?: AppOptions['clientBuildDirectory'];
 }
 
 /** An application with the full pipeline, a memory logger, and the test-only routes the test adds. */
@@ -22,6 +24,7 @@ export function createPipelineApp(options: PipelineAppOptions = {}) {
     pipeline: createTestPipelineConfig(options.config),
     sessionGuard: options.sessionGuard ?? allowAnySession,
     registerRoutes: options.registerRoutes,
+    clientBuildDirectory: options.clientBuildDirectory,
   });
   return { app, ...memory };
 }

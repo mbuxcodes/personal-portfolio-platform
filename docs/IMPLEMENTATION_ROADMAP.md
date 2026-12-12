@@ -1739,14 +1739,14 @@ One origin is required for same-site cookies and origin checks (ADR-03, ADR-12).
 
 **Tasks**
 
-- [ ] Serve the client's built files from the server, with fingerprinted files cached for a year and the page shell always revalidated (TD-037).
-- [ ] Serve the page shell for the public route patterns in the route table from M3.1, and for the admin area. Return the correct not-found status for unknown addresses, with the shell showing the not-found page.
-- [ ] Make sure API addresses are never swallowed by the shell fallback: an unknown API address returns the standard JSON not-found error.
-- [ ] Serve the admin shell with no-index headers, and set a no-index header on API responses.
-- [ ] Apply no-store to authentication and admin API responses.
-- [ ] Keep the development proxy so the browser sees one origin in development as well.
-- [ ] Test: asset cache headers, shell revalidation, status codes for known and unknown addresses, JSON not-found for unknown API paths, no-index headers.
-- [ ] Verify the production build served by the compiled server works end to end locally, including sign-in.
+- [x] Serve the client's built files from the server, with fingerprinted files cached for a year and the page shell always revalidated (TD-037).
+- [x] Serve the page shell for the public route patterns in the route table from M3.1, and for the admin area. Return the correct not-found status for unknown addresses, with the shell showing the not-found page.
+- [x] Make sure API addresses are never swallowed by the shell fallback: an unknown API address returns the standard JSON not-found error.
+- [x] Serve the admin shell with no-index headers, and set a no-index header on API responses.
+- [x] Apply no-store to authentication and admin API responses.
+- [x] Keep the development proxy so the browser sees one origin in development as well.
+- [x] Test: asset cache headers, shell revalidation, status codes for known and unknown addresses, JSON not-found for unknown API paths, no-index headers.
+- [x] Verify the production build served by the compiled server works end to end locally, including sign-in.
 
 **Deliverables**
 
@@ -1754,19 +1754,19 @@ One origin is required for same-site cookies and origin checks (ADR-03, ADR-12).
 
 **Definition of Done**
 
-- [ ] Build and start serve the site and API on one origin locally.
-- [ ] Header and status tests pass.
-- [ ] An unknown API path returns JSON, not the shell.
+- [x] Build and start serve the site and API on one origin locally.
+- [x] Header and status tests pass.
+- [x] An unknown API path returns JSON, not the shell.
 
 **Git Commit Boundary**
 Commit when the header and routing tests pass: `feat(server): serve client and API from one origin with cache policy (M6.2)`.
 
 **Review Checklist**
 
-- [ ] The public route list used here matches the client's table.
-- [ ] Cache rules match TD-037.
-- [ ] No-index set on admin and API.
-- [ ] The shell fallback is limited to known patterns.
+- [x] The public route list used here matches the client's table.
+- [x] Cache rules match TD-037.
+- [x] No-index set on admin and API.
+- [x] The shell fallback is limited to known patterns.
 
 **Dependencies**
 M6.1.

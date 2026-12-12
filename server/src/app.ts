@@ -1,11 +1,13 @@
 import express, { type Express, type RequestHandler } from 'express';
 import { createErrorHandler } from '#middleware/error-handler';
+import { createClientDelivery } from '#middleware/client-delivery';
 import { installPipeline, type PipelineConfig, type RouteProtections } from '#middleware/pipeline';
 import { createUnmatchedRouteHandler } from '#middleware/unmatched-route';
 import type { Logger } from '#utils/logger';
 import {
   ADMIN_GROUP_PATH,
   API_BASE_PATH,
+  API_NAMESPACE_PATH,
   AUTH_GROUP_PATH,
   createRouteGroups,
   type RouteGroups,
@@ -36,6 +38,13 @@ export interface AppOptions {
    * cross-site check.
    */
   registerRoutes?: (groups: RouteGroups, protections: RouteProtections) => void;
+  /**
+   * The folder of the built client (`client/dist`). When it is given, the server also delivers the
+   * client from the same origin as the API (M6.2, see `createClientDelivery`). When it is not, the
+   * application is the API alone: development, where the Vite server delivers the client and
+   * sends `/api` here, and every test that is not about delivery.
+   */
+  clientBuildDirectory?: string;
 }
 
 /**
@@ -47,7 +56,8 @@ export interface AppOptions {
  * for every request: the admin group is created with both (`createRouteGroups`), and the routes
  * outside it that need one attach it themselves. After the routes come the
  * answer for a request that no route handled (404 or 405) and the central error handler (step 10),
- * in that order, so both are always last.
+ * in that order, so both are always last. Client delivery sits between the API routes and that
+ * answer, so an address under `/api` that no route handled still ends in the JSON 404.
  */
 export function createApp({
   logger,
@@ -55,6 +65,7 @@ export function createApp({
   pipeline,
   sessionGuard,
   registerRoutes,
+  clientBuildDirectory,
 }: AppOptions): Express {
   const app = express();
 
@@ -65,7 +76,7 @@ export function createApp({
   const protections = installPipeline(app, {
     logger,
     config: pipeline,
-    groupPaths: { auth: AUTH_GROUP_PATH, admin: ADMIN_GROUP_PATH },
+    groupPaths: { api: API_NAMESPACE_PATH, auth: AUTH_GROUP_PATH, admin: ADMIN_GROUP_PATH },
     sessionGuard,
   });
 
@@ -80,6 +91,13 @@ export function createApp({
     { pathPrefix: API_BASE_PATH, router: groups.publicRoutes },
   ];
   for (const { pathPrefix, router } of mounts) app.use(pathPrefix, router);
+
+  // The page shell and the client files, from the same origin as the API (M6.2).
+  if (clientBuildDirectory !== undefined) {
+    app.use(
+      createClientDelivery({ buildDirectory: clientBuildDirectory, apiPath: API_NAMESPACE_PATH }),
+    );
+  }
 
   // Nothing above handled the request: 404 or 405. Then every failure leaves through one handler.
   app.use(createUnmatchedRouteHandler(mounts));

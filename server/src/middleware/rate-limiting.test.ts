@@ -94,11 +94,22 @@ describe('route-group rate limiting', () => {
     await request(app).get(`${AUTH_GROUP_PATH}/probe`).expect(429);
   });
 
-  it('counts every path outside the admin and auth groups as public', async () => {
+  it('counts every API path outside the admin and auth groups as public', async () => {
     const { app } = appWithProbes(limits({ publicRead: { max: 2, windowSeconds: 60 } }));
 
-    await request(app).get('/robots.txt').expect(404);
     await request(app).get(`${API_BASE_PATH}/missing`).expect(404);
+    await request(app).get('/api/v2/missing').expect(404);
+    await request(app).get(`${API_BASE_PATH}/probe`).expect(429);
+  });
+
+  it('does not count a page or a client file against the API limits (M6.2)', async () => {
+    const { app } = appWithProbes(limits({ publicRead: { max: 1, windowSeconds: 60 } }));
+
+    // One page view fetches a dozen files. None of them may use up the limit of the API reads.
+    for (const path of ['/', '/about', '/assets/index-AbCd1234.js', '/robots.txt', '/a', '/b']) {
+      await request(app).get(path).expect(404);
+    }
+    await request(app).get(`${API_BASE_PATH}/probe`).expect(200);
     await request(app).get(`${API_BASE_PATH}/probe`).expect(429);
   });
 

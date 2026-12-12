@@ -20,6 +20,8 @@ export interface StartServerOptions {
   /** The session check of the admin group (step 5). See `AppOptions.sessionGuard`. */
   sessionGuard: AppOptions['sessionGuard'];
   registerRoutes?: AppOptions['registerRoutes'];
+  /** The built client to deliver next to the API. See `AppOptions.clientBuildDirectory`. */
+  clientBuildDirectory?: AppOptions['clientBuildDirectory'];
   timers?: Timers;
 }
 
@@ -49,6 +51,7 @@ export async function startServer(options: StartServerOptions): Promise<RunningS
     pipeline: options.pipeline,
     sessionGuard: options.sessionGuard,
     registerRoutes: options.registerRoutes,
+    clientBuildDirectory: options.clientBuildDirectory,
   });
   const server = createServer(app);
   const shutdown = createGracefulShutdown({

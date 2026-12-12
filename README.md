@@ -93,6 +93,33 @@ Imports across server folders use Node subpath imports, for example `#utils/gree
 
 No routes exist yet, so every path returns Express's default 404 response.
 
+### Serving the client from the server
+
+The server also delivers the built client (M6.2), so the page, the client files, and `/api/v1` all come from one origin, as they will in production. Build the client, build the server, and start it from the repository root:
+
+```bash
+npm --prefix client run build
+npm --prefix server run build
+npm --prefix server start
+```
+
+The server finds the build at `client/dist`. In production it refuses to start without it (`client_build_missing`). In development a missing build only turns client delivery off, because the Vite server delivers the client there (see "Run the client").
+
+| Request                                                            | Answer                                                            |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------- |
+| `/assets/<name>-<hash>.<ext>` (fingerprinted)                      | `Cache-Control: public, max-age=31536000, immutable`              |
+| `/` and every public page address of the route table               | the page shell, `200`, `Cache-Control: no-cache`                  |
+| `/admin` and everything under it                                   | the page shell, `200`, `no-cache`, `X-Robots-Tag: noindex`        |
+| Any other browser address (`/does-not-exist`)                      | the page shell with `404`, so the client shows its not-found page |
+| An address with a file extension that is not in the build          | the JSON `404`, never the shell                                   |
+| Anything under `/api` that no route handles                        | the standard JSON `404` (or `405`), never the shell               |
+| Every `/api` response                                              | `X-Robots-Tag: noindex`                                           |
+| Every `/api/v1/auth` and `/api/v1/admin` response, errors included | `Cache-Control: no-store`                                         |
+
+The server keeps its own list of the public page addresses in `server/src/middleware/client-routes.ts`. It mirrors `client/src/routing/public-route-table.ts`, and the two change together (TD-036, risk C-16).
+
+`NODE_ENV=production` redirects plain `http` to `https` and trusts only the forwarded protocol of the hosting platform (TD-027), so a production run on `http://localhost` is redirected. To try production mode locally, set `TRUST_PROXY_HOPS=1` and send `X-Forwarded-Proto: https` with each request (`curl -H 'X-Forwarded-Proto: https' ...`). For the browser on `http://localhost`, run the compiled server with `NODE_ENV=development` instead (Chrome, Edge, or Firefox; see "Session cookies in local development").
+
 ### Database
 
 The server connects to MongoDB through Mongoose at startup. It refuses to start, without logging the connection string or its credentials, when the database cannot be reached or an index cannot be built. It closes the connection during graceful shutdown. `DATABASE_URL` in `server/.env` holds the connection string.
