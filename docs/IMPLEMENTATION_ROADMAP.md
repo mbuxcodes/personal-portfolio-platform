@@ -1795,15 +1795,15 @@ Accounts, domain setup, and vendor limits have lead time and uncertainty. Doing 
 **Tasks**
 
 - [ ] Complete gates G-O11 and G-O13.
-- [ ] Verify current pricing, free-tier behavior (sleep on idle), build support for native packages, log retention, trusted-proxy behavior, and restart handling for shortlisted vendors. Check each against the TD-040 requirements table.
-- [ ] Choose the vendor and record the decision and reasons as new **TD-050**.
+- [x] Verify current pricing, free-tier behavior (sleep on idle), build support for native packages, log retention, trusted-proxy behavior, and restart handling for shortlisted vendors. Check each against the TD-040 requirements table.
+- [x] Choose the vendor and record the decision and reasons as new **TD-050**.
 - [ ] Obtain the domain (start early because of setup time) and plan encrypted connections on the custom domain.
 - [ ] Provision the production database on a tier that provides restorable backups (TD-041), with a least-privilege user and restricted network access.
 - [ ] Create the production media account and destination, with restricted credentials.
 - [ ] Generate production secrets from a secure source, one per purpose, different from development (TD-046). Store them only in the platform's settings.
-- [ ] Write the production environment checklist: every configuration value, its category, and where it is set.
-- [ ] Record costs and the expected monthly total.
-- [ ] Do not provision an email service (A-15).
+- [x] Write the production environment checklist: every configuration value, its category, and where it is set.
+- [x] Record costs and the expected monthly total.
+- [x] Do not provision an email service (A-15).
 
 **Deliverables**
 
@@ -1820,8 +1820,8 @@ Commit the documentation of the decision and checklist: `docs: record hosting de
 
 **Review Checklist**
 
-- [ ] Decision reasons are recorded, including rejected vendors.
-- [ ] No secret in the repository.
+- [x] Decision reasons are recorded, including rejected vendors.
+- [x] No secret in the repository.
 - [ ] Budget fits `SCOPE.md` constraints.
 - [ ] Domain renewal date noted.
 
@@ -1837,6 +1837,7 @@ M6.2.
 **Notes**
 
 - Buying the domain earlier, in parallel with earlier phases, removes this lead time from the critical path.
+- Status: the decision, the comparison, the environment checklist, the secrets, domain, database, and media plans, and the cost record are written (TD-050 and Section 5.14 of `TECHNICAL_DECISIONS.md`). Nothing was bought, created, or provisioned. The domain, database, media account, and secrets tasks stay open: the owner performs them in the vendors' consoles, and each box is ticked when it is done. G-O11 and G-O13 stay unticked until the owner confirms them, as G-O2 did, and so do the Definition of Done and the budget and renewal-date review items. One TD-040 requirement is not met: no evaluated vendor keeps logs 30 days within budget, and TD-050 records a 7-day deviation for the owner to confirm. The proxy step count, the native build, and the notification events are proven in M6.4.
 
 ---
 

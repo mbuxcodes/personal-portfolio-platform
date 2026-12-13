@@ -122,7 +122,7 @@ This document names libraries where a choice is needed. These reflect the ecosys
 | TD-037 | HTTP caching policy | Accepted |
 | TD-038 | Package manager and dependency policy | Accepted |
 | TD-039 | Code quality tooling | Accepted |
-| TD-040 | Hosting requirements and platform class | Accepted. Vendor deferred |
+| TD-040 | Hosting requirements and platform class | Accepted. Vendor chosen in TD-050 |
 | TD-041 | Backup and data protection requirements | Accepted. Procedure deferred |
 | TD-042 | Monitoring and alerting | Accepted |
 | TD-043 | Date and time conventions | Accepted |
@@ -132,6 +132,7 @@ This document names libraries where a choice is needed. These reflect the ecosys
 | TD-047 | Process lifecycle and graceful shutdown | Accepted. Amended in M4.1 |
 | TD-048 | Testing tools | Accepted |
 | TD-049 | Project layout, module template, aliases, and boundary rules | Accepted. Amended in M4.1 |
+| TD-050 | Production hosting, domain, database, media account, secrets, and cost | Accepted, owner to confirm |
 
 ---
 
@@ -766,6 +767,7 @@ Each package is recorded here when it is first installed. Versions were verified
 | **Why Alternatives Were Rejected** | A split deployment breaks the same-site requirement and complicates cookies and page metadata. Serverless functions conflict with the persistent connection and in-memory limits, and make the page metadata role awkward. A self-managed machine adds security and patching work a solo developer should not take on |
 | **Trade-offs** | A managed platform costs money, and free tiers may sleep when idle, which would slow the first request after a pause. That must be weighed against the budget |
 | **Long-Term Impact** | The requirements below make any compliant platform acceptable, and keep migration between platforms feasible |
+| **Amendment (M6.3)** | **Vendor chosen.** Render, in TD-050, with each requirement below checked against evidence in that entry and compared with Railway and Fly.io in Section 5.14. **Logs.** No evaluated vendor keeps standard output logs for 30 days at a price that fits the budget. Render keeps 7 days on a Hobby workspace and 14 on Professional, Railway keeps 7 days on Hobby and 30 on Pro, and Fly.io about 7. The requirement row stays as written, and TD-050 records the shortfall as a deviation for the owner to confirm. **Sleep.** The chosen instance type never sleeps, so the owner-acceptance clause is not used |
 
 | Requirement | Why |
 | --- | --- |
@@ -793,6 +795,7 @@ Each package is recorded here when it is first installed. Versions were verified
 | **Why Alternatives Were Rejected** | None leave a way back from an error |
 | **Trade-offs** | May affect the cost of the database tier. Backups contain visitor messages, so they carry the same protection as the live data |
 | **Long-Term Impact** | A tested restore also makes environment moves routine. Change history (`DATABASE_DESIGN.md` Section 12) is the longer-term answer to accidental deletion |
+| **Amendment (M6.3)** | **Tier checked on 2026-12-13 against MongoDB's documentation.** An Atlas Free cluster has no backups unless an optional subscription is added (a private preview), and that keeps only the last four daily snapshots, below the 7 days required. A Flex cluster takes a daily snapshot automatically, cannot turn it off, and keeps the last eight, which meets the requirement. It has no point-in-time restore and no on-demand snapshot. A snapshot restores only to a whole Flex or M10 and larger cluster, so the restore test (M6.5) needs a temporary second cluster. Deleting a cluster deletes its snapshots. The tier chosen is Flex (TD-050). The fallback export is not needed, and stays the answer if the tier changes |
 
 #### TD-042 — Monitoring and alerting
 
@@ -899,6 +902,189 @@ Each package is recorded here when it is first installed. Versions were verified
 | **Trade-offs** | The suffix convention must be followed for lint to classify a file, and an unclassified file is not checked. The server alias map needs the `source` condition in the compiler, the development runner, and the test runner. Lint enforces boundaries between files and layers, not their contents. The boundary plugin is a young major version, so its configuration is pinned and re-verified when it is upgraded |
 | **Long-Term Impact** | New features and modules follow the templates without new decisions. The client's `@/` alias and the server's `#` imports are the only alias forms. If a shared area between client and server is ever needed, this entry and ADR-21 change together |
 | **Amendment (M4.1)** | The server layout also has `lifecycle/` (startup and shutdown hooks, present since Milestone 2.1) and `database/` (the data library: connection, conventions, error translation, plain records). `database/` may import itself and `utils/`. Repositories may import `database/` and `utils/`, models may import `database/` and `utils/`, and `lifecycle/` may import `database/`, `utils/`, and itself. Services, controllers, routes, and middleware may not import it. Lint carries the same change |
+
+#### TD-050 — Production hosting, domain, database, media account, secrets, and cost
+
+| Field | Detail |
+| --- | --- |
+| **Decision** | Host the application on Render as one web service on the Starter instance type, in a Hobby workspace. Keep the data on MongoDB Atlas on the Flex tier, and the images on a Cloudinary Free account that only production uses. Serve the site on one custom domain over encrypted connections. Hold every production secret only in the hosting platform's settings. The plans, the environment checklist, and the cost record follow this table. This entry plans and records. It does not buy, create, or provision anything |
+| **Context** | Milestone 6.3, with gates G-O11 and G-O13. TD-040 left the vendor open because prices and free-tier terms could not be verified. They were checked on 2026-12-13 against the vendors' own documentation and pricing pages, listed in the last row. `SCOPE.md` limits the budget and gives no figure. The code already fixes what the host must do: one long-lived process (TD-040), a number of trusted proxy steps (`TRUST_PROXY_HOPS`, TD-027), Node 24 (`.nvmrc` and `engines`), the native `argon2` package (TD-026), in-memory limits that assume one instance (ADR-16), and a graceful stop on `SIGTERM` or `SIGINT` (TD-047) |
+| **Requirements** | The eleven rows of the TD-040 table, each checked in the evidence table below. From earlier decisions: database backups kept at least 7 days (TD-041), an application database user with the least privilege and restricted network access (SA-3), production secrets that differ from development and exist only in the platform (TD-046, SA-12), no email service (A-15, G-O11), and a cost the owner accepts (`SCOPE.md` Section 8) |
+| **Alternatives Considered** | Hosting: Render, Railway, and Fly.io, compared in Section 5.14. Screened out without a full comparison: Vercel and Netlify (functions, not a long-lived process), Heroku (its low-cost plan sleeps on idle, according to third-party sources not checked with the vendor), and a self-managed machine (rejected in TD-040). Database: Atlas Free, Atlas Flex, and dedicated clusters (M10 and above). Media: one Cloudinary account for both environments, or one account for each |
+| **Selected Option** | **Hosting:** one Render web service, Starter instance (0.5 CPU, 512 MB, always on), one instance, in the region closest to the database. **Database:** one Atlas Flex cluster on MongoDB 8.0 or later, one database `portfolio_production`, one application user with `readWrite` on that database only, and an IP access list holding only Render's outbound ranges for the service's region. **Media:** a Cloudinary Free account used by production only, with one named production API key. **Domain:** one domain, its root address as the canonical host and as `SITE_URL`, with `www` redirecting to it. **Secrets:** one per purpose, generated for production, set only in the service's environment settings. **Email:** none |
+| **Reason for Selection** | Render has a fixed price of $7 a month, never sleeps on a paid instance, reads the repository's `.nvmrc` (Node 24 is its default for new services), builds Node projects without a container file, sends `SIGTERM` with a configurable wait (30 seconds by default, longer than `SHUTDOWN_TIMEOUT_SECONDS`), issues and renews certificates on custom domains, and publishes the outbound address ranges that the database access list needs. Railway's Hobby plan has no static outbound addresses, so Atlas would have to accept every address. Railway also sends `SIGKILL` at once unless a setting is added, and does not promise a fixed number of proxy steps, which is what `TRUST_PROXY_HOPS` assumes. Its Pro plan fixes the first two and gives 30 days of logs, but costs $20 a month against $7. Fly.io costs about the same with a dedicated egress address, but needs a container file and its own command-line tool, and its Free plan terms are three weeks old (2026-11-23). Atlas Flex is the cheapest tier whose backups meet TD-041, because the Free tier keeps four snapshots. Cloudinary Free covers the expected volume |
+| **Why Alternatives Were Rejected** | **Render Free:** sleeps after 15 minutes without traffic and takes about a minute to wake, and may be restarted at any time. **Render Professional:** 14 days of logs still miss the requirement, and dedicated outbound addresses on it cost $100 a month per set. **Railway Hobby:** no restricted database access, immediate `SIGKILL` by default, 7 days of logs. **Railway Pro:** $20 a month minimum for a gap that one accepted deviation closes. **Fly.io:** held as the first alternative if Render fails in M6.4 or its price changes. **Vercel and Netlify:** functions do not fit the persistent connection and in-memory limits (TD-040). **Atlas Free:** backups of four days at most, and Atlas pauses Free clusters that are inactive for 30 days. **Atlas M10 and above:** from $60 a month, for point-in-time restore and on-demand snapshots that Version 1 does not need. **One Cloudinary account for both environments:** the account has one environment, so they would share a cloud name and could reach each other's images |
+| **Trade-offs** | **Logs.** Render keeps 7 days on a Hobby workspace, and TD-040 asks for 30. No evaluated option meets 30 days within budget. The deviation is accepted for launch, pending the owner's confirmation. Logs hold no personal data (TD-028). The options to close it later are a log stream to a syslog provider, which Render allows on every plan and which needs no code change but adds a third party that TD-028 chose to avoid, or a move to Railway Pro at $20 a month. **Overlap on deploy.** Render starts the new instance, moves traffic, and stops the old one after 60 seconds, so two instances exist for about a minute. Rate-limit counters are per instance and are already reset by every restart (TD-027), and the sign-in block is stored in the database. ADR-16 is unchanged in steady state. **Shared outbound ranges.** The access list narrows Atlas to Render's region, not to this service. The credentials remain the main control. Dedicated addresses are not bought. Flex clusters support no private endpoints and no network peering. **Backups.** No point-in-time restore, so a restore can lose up to a day of changes. **Memory.** 512 MB holds the server, and each sign-in hash uses 64 MiB (TD-026) at no more than 10 sign-ins per 15 minutes per client. This is checked in M6.4 with the timing check. **Media keys.** Granular key permissions are documented as a paid-plan feature, so the Free plan may force a broader key than SA-3 wants (see the media plan) |
+| **Risks** | **Prices or terms change** (all vendors, and Fly.io's Free plan is new): re-check each price on the day of purchase, and keep the migration path of TD-040. **Payment:** every paid service needs a card the vendor accepts for the owner's billing country, so confirm this before creating accounts. **Flex usage:** above 100 operations per second the monthly price rises in steps to $30. Set the Opcounter alert. **Hop count wrong (R-23):** proven in M6.4. **Native build fails:** the TD-026 fallback. **DNS or certificate delay:** start the domain early. **Shared ranges change:** Render lists the ranges per service, so re-copy them when the database check in M6.4 runs and at each review |
+| **Long-Term Impact** | The application has no vendor-specific code, and all configuration is environment values (TD-046). Moving to Railway or Fly.io changes hosting settings and the access list, not the application. The database and media accounts are independent of the host |
+| **Assumptions** | A1: Render's Hobby-workspace log retention of 7 days applies to this service. A2: a `.com` renewal costs $10 to $12 a year. A3: Railway's monthly cost is an estimate from its published rates. A4: one proxy step on Render, until M6.4 proves it. A5: Cloudinary allows a second Free account. A6: the Atlas access list applies to Flex clusters. A7: the Atlas region and the Render region can be matched. Each is marked where it is used, and A2 to A7 require verification before purchase or provisioning |
+| **Deferred** | Domain purchase, account creation, database provisioning, media account, secret generation, deployment configuration, and every check that needs a running deployment (M6.4). Backup restore test (M6.5). Availability check vendor (M14.3) |
+| **Sources (checked 2026-12-13)** | Render: `render.com/docs/free`, `/pricing`, `/docs/logging`, `/docs/node-version`, `/docs/custom-domains`, `/docs/outbound-ip-addresses`, `/docs/dedicated-ips`, `/docs/notifications`, and the articles on zero-downtime deploys and on DDoS and client addresses. Railway: `docs.railway.com` pricing plans, deployment teardown, static outbound IPs, `railway.com/pricing`, and staff replies on `station.railway.com` about forwarded headers. Fly.io: `fly.io/pricing`, the changelog entry of 2026-11-23, `docs.fly.io` egress IPs and request headers. Atlas: Flex costs, Flex limitations, Flex and Free cluster backups. Cloudinary: billing and plans, pricing, product environment settings. **Third party, to re-check at purchase:** Fly.io log retention (modelence.com comparison), the Fly.io egress address price and registrar prices (quotaguard.com and hostinger.com comparisons), Heroku sleeping (dev.to), and Railway memory cost, which is an estimate from the published rates |
+
+**Status markers used in this entry.** ✓ Verified: checked on 2026-12-13 against the vendor's own page, or against the repository. △ Planned: a plan the owner carries out, and nothing exists yet. ⚠ Deferred: belongs to a later milestone, or requires verification before purchase.
+
+**TD-050 evidence against the TD-040 requirements.** Results: ✓ Met (from the vendor's documentation), ⚠ Deferred to M6.4 (only a real deployment proves it), ✓⚠ Deviation (verified shortfall, owner to confirm).
+
+| TD-040 requirement | Evidence for Render, Starter instance | Result |
+| --- | --- | --- |
+| Long-lived Node process on the Active LTS line | Paid instances run continuously. Node version comes from `NODE_VERSION`, then `.node-version`, then `.nvmrc`, then `engines`. The repository's `.nvmrc` holds `24`, and the platform default for services created from 2026-10-21 is 24.22.1 | ✓ Met. ⚠ Confirm the version in the build log (M6.4) |
+| One site for client and API | One Express process serves both (M6.2), behind one web service address | ✓ Met |
+| Encrypted connections on a custom domain | Certificates for custom domains are issued and renewed by the platform, and http is redirected to https. The server also refuses plain http in production and sends strict transport for a year | ✓ Met. ⚠ Check in a real browser (M6.4) |
+| Environment-supplied configuration and secrets | Per-service environment variables and secrets are set in the dashboard. Nothing is read from a file in production | ✓ Met |
+| Builds native packages, or accepts the fallback | Native Node runtime with a build command on Debian. `argon2` 0.45.2 ships a prebuilt Linux binary and also compiled from source in M4.3 | ⚠ Deferred to M6.4 (TD-026) |
+| Standard output logs kept at least 30 days | 7 days on Hobby, 14 on Professional, 30 on Scale and Enterprise. Log streams to a syslog provider on every plan. HTTP request logs from Professional | ✓⚠ Deviation: 7 days, owner to confirm |
+| Reports crashes and restarts automatically | Email and Slack notifications and webhooks exist for events such as a failed deploy. Which events exist on a Hobby workspace is not stated in the pages checked. TD-042 adds an external availability check | ⚠ Deferred to M6.4 |
+| Restart on a signal with a graceful stop | `SIGTERM` after traffic moves, then `SIGKILL` after the wait: 30 seconds by default, 1 to 300 configurable. The server stops on `SIGTERM` and `SIGINT` within `SHUTDOWN_TIMEOUT_SECONDS` (10 by default) | ✓ Met. ⚠ Observe a deploy (M6.4) |
+| Client address in a trusted forwarded header | `X-Forwarded-For` gets the proxy address appended, and a client-supplied value is not cleared, so only entries counted from the right are trusted. Render's own article uses one step. A community report found the visitor one place further left, which would mean two | ⚠ Deferred to M6.4. △ Start at 1 (A4) |
+| Does not sleep on idle | Paid compute plans never spin down. Only Free web services do | ✓ Met |
+| Cost fits the limited budget | $7 a month, flat. Total in the cost record | ✓ Met, △ owner to confirm the total |
+
+**Production environment checklist.** The source of truth is `server/src/config/environment-schema.ts`. `server/.env.example` lists the same 37 names, and this checklist changes with them (TD-046). ✓ The names, the secret or non-secret split, and the defaults were verified against the schema by a script on 2026-12-13. △ The production values are planned, and none is set yet. Every value is set in the Render service's environment settings, and no value is in the repository. Production sets 10 values by hand: the 9 with no default and `TRUST_PROXY_HOPS`. `PORT` comes from the platform. The other 26 keep their defaults.
+
+Runtime:
+
+| Variable | Purpose | Secret or non-secret | Where configured |
+| --- | --- | --- | --- |
+| `NODE_ENV` | Selects the environment. `production` turns on the https redirect and the client build check | Non-secret | Platform settings, set to `production` |
+| `PORT` | Port the server listens on | Non-secret | Supplied by the platform, not set by hand. The server default is 5000. Confirm in M6.4 that the server binds the port it is given |
+| `SHUTDOWN_TIMEOUT_SECONDS` | How long in-flight requests may finish during shutdown (TD-047). Default 10 | Non-secret | Not set. The default is below the platform's 30-second wait |
+| `TRUST_PROXY_HOPS` | Proxy steps whose forwarded address is trusted (TD-027). Default 0 | Non-secret | Platform settings, set. Start at 1 and prove it in M6.4. The default is wrong in production |
+| `LOG_LEVEL` | Least severe level logged (TD-028). Default `info` | Non-secret | Not set |
+
+Database:
+
+| Variable | Purpose | Secret or non-secret | Where configured |
+| --- | --- | --- | --- |
+| `DATABASE_URL` | `mongodb+srv://` connection string of the application user | Secret | Platform settings only |
+
+Media service:
+
+| Variable | Purpose | Secret or non-secret | Where configured |
+| --- | --- | --- | --- |
+| `CLOUDINARY_CLOUD_NAME` | Names the media account. It is part of every image address and decides which images the content security policy allows (TD-029) | Non-secret | Platform settings, set |
+| `CLOUDINARY_API_KEY` | Identifies the server to the media service | Secret | Platform settings only |
+| `CLOUDINARY_API_SECRET` | Signs uploads and authorizes deletes | Secret | Platform settings only |
+| `CLOUDINARY_FOLDER` | Root destination of production images (TD-032) | Non-secret | Platform settings, set to a production-only name |
+
+Session:
+
+| Variable | Purpose | Secret or non-secret | Where configured |
+| --- | --- | --- | --- |
+| `ACCESS_TOKEN_SECRET` | Signs access credentials | Secret | Platform settings only |
+| `REFRESH_TOKEN_SECRET` | Signs renewal credentials. Must differ from the access secret | Secret | Platform settings only |
+| `ACCESS_TOKEN_TTL_SECONDS` | Access lifetime. Default 900 (TD-016) | Non-secret | Not set |
+| `SESSION_INACTIVITY_LIMIT_SECONDS` | Inactivity limit. Default 7200 | Non-secret | Not set |
+| `SESSION_MAX_LIFETIME_SECONDS` | Maximum session life. Default 86400 | Non-secret | Not set |
+
+Limits:
+
+| Variable | Purpose | Secret or non-secret | Where configured |
+| --- | --- | --- | --- |
+| `PAGE_SIZE_PROJECTS_DEFAULT` | Default page size of projects. Default 12 | Non-secret | Not set |
+| `PAGE_SIZE_ARTICLES_DEFAULT` | Default page size of articles. Default 10 | Non-secret | Not set |
+| `PAGE_SIZE_ADMIN_DEFAULT` | Default page size of admin lists. Default 20 | Non-secret | Not set |
+| `PAGE_SIZE_PUBLIC_MAX` | Largest public page size. Default 50 | Non-secret | Not set |
+| `PAGE_SIZE_ADMIN_MAX` | Largest admin page size. Default 100 | Non-secret | Not set |
+| `UPLOAD_MAX_BYTES` | Largest image upload. Default 5242880 | Non-secret | Not set |
+| `DUPLICATE_MESSAGE_WINDOW_SECONDS` | Window for duplicate contact messages. Default 60 | Non-secret | Not set |
+
+Rate limits (TD-027, values as approved in G-O5):
+
+| Variable | Purpose | Secret or non-secret | Where configured |
+| --- | --- | --- | --- |
+| `RATE_LIMIT_PUBLIC_READ_MAX` | Public reads per window. Default 120 | Non-secret | Not set |
+| `RATE_LIMIT_PUBLIC_READ_WINDOW_SECONDS` | Public read window. Default 60 | Non-secret | Not set |
+| `RATE_LIMIT_CONTACT_MAX` | Contact submissions per window. Default 5 | Non-secret | Not set |
+| `RATE_LIMIT_CONTACT_WINDOW_SECONDS` | Contact window. Default 3600 | Non-secret | Not set |
+| `RATE_LIMIT_SIGN_IN_MAX` | Sign-in attempts per window. Default 10 | Non-secret | Not set |
+| `RATE_LIMIT_SIGN_IN_WINDOW_SECONDS` | Sign-in window. Default 900 | Non-secret | Not set |
+| `RATE_LIMIT_RENEWAL_MAX` | Session renewals per window. Default 20 | Non-secret | Not set |
+| `RATE_LIMIT_RENEWAL_WINDOW_SECONDS` | Renewal window. Default 900 | Non-secret | Not set |
+| `RATE_LIMIT_PASSWORD_MAX` | Password changes per window. Default 5 | Non-secret | Not set |
+| `RATE_LIMIT_PASSWORD_WINDOW_SECONDS` | Password change window. Default 900 | Non-secret | Not set |
+| `RATE_LIMIT_ADMIN_MAX` | Admin requests per window. Default 120 | Non-secret | Not set |
+| `RATE_LIMIT_ADMIN_WINDOW_SECONDS` | Admin window. Default 60 | Non-secret | Not set |
+| `RATE_LIMIT_UPLOAD_MAX` | Image uploads per window. Default 20 | Non-secret | Not set |
+| `RATE_LIMIT_UPLOAD_WINDOW_SECONDS` | Upload window. Default 600 | Non-secret | Not set |
+
+Site:
+
+| Variable | Purpose | Secret or non-secret | Where configured |
+| --- | --- | --- | --- |
+| `SITE_URL` | Public address. Page metadata base, the only origin the cross-site check accepts, and the host of the https redirect (TD-029, TD-030) | Non-secret | Platform settings, set to `https://` and the canonical host |
+
+**Production secrets strategy.** △ Planned: no secret exists yet. ✓ Verified in the code: the startup checks and the log redaction named below. Secrets exist only in the platform's settings. Nothing is kept in the repository, in `.env.example` (names only), in documents, in chat, or in logs (the logger removes every value of `secretValuesOf`, including the credentials inside the connection string). Each one is generated for production and shared with no other environment. Where a value cannot be shown again by its provider, no other copy is kept, and a lost value is replaced, not recovered.
+
+| Secret | Purpose | Category | Where stored | Development and production separation |
+| --- | --- | --- | --- | --- |
+| `DATABASE_URL` | Gives the server its database access | Database | Platform settings only. The Atlas user's password cannot be shown again, so a lost one is reset in Atlas and the setting updated | A separate cluster, database, and user. Development uses its own local database (README) |
+| `CLOUDINARY_API_KEY` | Identifies the server to the media service | Media | Platform settings only | A separate account and key. Development keys never reach production |
+| `CLOUDINARY_API_SECRET` | Signs uploads and authorizes deletes | Media | Platform settings only. It can be shown again in the media console, which needs a verified login | As above |
+| `ACCESS_TOKEN_SECRET` | Signs access credentials | Session | Platform settings only. No other copy | Generated for production with `openssl rand -hex 32` |
+| `REFRESH_TOKEN_SECRET` | Signs renewal credentials | Session | Platform settings only. No other copy | Generated separately with the same command. The server refuses to start if the two are equal, shorter than 32 characters, or made of fewer than 8 distinct characters |
+
+Rotating either session secret ends every session (TD-016). Rotating a database or media secret means creating the new value at the provider, setting it, redeploying, and then removing the old one. Two things are secret but are not configuration: the Admin password, typed at the prompt of the operations tool when the owner account is created (M6.4) and stored only as an Argon2id hash, and the owner's logins to Render, Atlas, Cloudinary, the registrar, and GitHub, which belong in a password manager with a second factor.
+
+**Domain plan.** △ Planned. ✓ The Render behavior named below (certificates, `www` redirect, IPv6) was verified on 2026-12-13, and the server behavior was verified in the code. ⚠ The name, registrar, price, and expiry date are deferred to purchase, and the price requires verification before purchase (A2). Nothing is bought here. The name is the owner's choice, and the record below is filled in at purchase.
+
+| Item | Plan |
+| --- | --- |
+| Requirement | One domain serves the whole site, client and API (ADR-03). Its address is `SITE_URL`, the only origin the cross-site check accepts |
+| Registrar | Chosen at purchase. Look for a renewal price equal to the first-year price or at cost, free privacy for the contact details, a second factor on login, a domain lock, automatic renewal, and DNS records that can be edited freely. Third-party comparisons list `.com` renewals of $9.98 to $11.08 at Cloudflare Registrar, Spaceship, and Porkbun. Re-check the price on the day. The contact email must be one the owner controls and that is not on the new domain |
+| Canonical host | The root address (`https://<domain>`). When the root is added, Render also adds `www` and redirects it to the root. Because the origin check accepts only `SITE_URL`, the other host must always redirect and never serve the site |
+| DNS | Root: the address record that Render shows when the domain is added. `www`: a name alias to the service's `onrender.com` address. Remove any IPv6 (`AAAA`) records, which Render does not support. Records are DNS-only, with no extra proxy or CDN in front, because another proxy changes the number of steps that `TRUST_PROXY_HOPS` counts (R-23). Use a 1-minute TTL while verifying and raise it afterwards. No mail records (A-15) |
+| HTTPS | Render issues and renews the certificate and redirects http to https. The server also redirects or refuses plain http in production and sends strict transport security for one year including subdomains, so every subdomain of the site's host must serve https as well. No plain-http subdomain is ever created under it |
+| Setup order | Buy the domain. Add it in the service's Custom Domains settings. Create the DNS records. Select Verify and wait for the certificate. Set `SITE_URL` to the https address and redeploy. In a real browser, check that https loads, http and `www` redirect, the cookies are `Secure`, and there are no content policy violations (M6.4). Disable the `onrender.com` address only after that check |
+| Renewal tracking | Record at purchase: registrar, domain, registered on, expires on, automatic renewal on or off, renewal price, and the payment method. Set reminders 60 and 14 days before the expiry date. A lapsed domain stops the site and the sign-in. **Status: pending purchase. Registrar, domain, and expiry date are not yet recorded** |
+
+**Production database plan.** △ Planned, nothing provisioned. ✓ The Flex prices, limits, and backup behavior were verified on 2026-12-13. ⚠ Requires verification before purchase: that the access list applies to Flex (A6) and that the regions match (A7).
+
+| Item | Plan |
+| --- | --- |
+| Provider and tier | MongoDB Atlas, Flex tier. MongoDB 8.0 or later, which matches the major version of the test engine (README). $8 a month for up to 100 operations a second, in steps to $30 at 500. Limits that matter: 5 GB of data and indexes, 500 connections (the pool is 10), 100 databases |
+| Region | One of the regions Flex supports, closest to the Render service. Chosen at provisioning and recorded in the M6.4 findings |
+| Backups and restore | A daily snapshot, automatic and not removable, with the last eight kept, which meets the 7 days of TD-041. No point-in-time restore and no on-demand snapshot. A restore goes to a whole Flex or M10 and larger cluster, so the test and the written procedure (M6.5) use a temporary second cluster that is deleted afterwards. Deleting a cluster deletes its snapshots, so export first. Backups hold visitor messages, so the Atlas account has a second factor and one owner |
+| Least privilege user | One application user with the built-in `readWrite` role on `portfolio_production` only, as in the README for development. It also serves the operations tool. No Atlas administrator credential is ever given to the application |
+| Network | The access list holds only Render's outbound ranges for the service's region, copied from the service's Outbound tab (M6.4). Never `0.0.0.0/0`. The owner's own address is added only for a task that needs it, with an expiry, and removed afterwards. Whether Flex honors the access list is not stated among its listed limits, so confirm when the cluster is created. Flex has no private endpoints and no peering, and connections use TLS |
+| Connection string | The `mongodb+srv://` string from Atlas for the application user, set as `DATABASE_URL` in the platform and nowhere else. Make the password with `openssl rand -hex 24`, which needs no percent-encoding. The server redacts it from logs and refuses to start when it cannot connect |
+| Alerts | Flex supports alerts for connections, size, network, and operations a second. Set size near 5 GB and operations above 100 a second, which is where the price rises |
+
+**Media account plan.** △ Planned, nothing created. ✓ The Free plan allowance, the single environment, and the key and role behavior were verified on 2026-12-13. ⚠ Requires verification before purchase: that a second Free account is allowed (A5) and which roles the Free plan offers.
+
+| Item | Plan |
+| --- | --- |
+| Provider and plan | Cloudinary (TD-017), Free plan: 25 credits a month, counted over a rolling 30 days and shared by storage, bandwidth, and transformations, with a 10 MB image limit (the application limit is 5 MB). Limits are soft |
+| Production account | A Free account has one product environment. Production therefore gets its own Cloudinary account, with its own cloud name, and development keeps its own. Check Cloudinary's terms for a second free account first. If it is not allowed, the fallback is one account with a production-only folder and two named keys, which is weaker because each environment can reach the other's images |
+| Destination | `CLOUDINARY_FOLDER` is a production-only root, with per-record destinations below it (TD-032). The name is chosen at provisioning |
+| Credentials | A named API key for production only, not the root key. A new key has no permissions until a role is assigned, so assign the smallest role that allows upload, delete, delete by destination, and listing (TD-032). Granular per-method permissions are documented as a paid feature, so on Free the smallest working system role is used. If only a full-access role works, record it as the one SA-3 exception and treat `CLOUDINARY_API_SECRET` as the highest-impact secret. The secret never reaches a browser |
+| Separation | Different cloud name, key, secret, and folder from development. The content security policy follows `CLOUDINARY_CLOUD_NAME` automatically (TD-029), so check for violations in M6.4 |
+| Rotation | Create a second key, set it, redeploy, then disable and delete the old one |
+
+**Cost record.** ✓ Hosting, database, and media prices were verified on 2026-12-13, in US dollars before tax. △ The domain figure is an assumption (A2). ⚠ Re-check every figure on the day of purchase.
+
+| Item | Provider and plan | Monthly | Yearly | Basis and assumptions |
+| --- | --- | --- | --- | --- |
+| Hosting | Render Starter, Hobby workspace | $7.00 | $84.00 | Workspace $0 plus compute, billed per second |
+| Database | Atlas Flex | $8.00 expected, $30.00 ceiling | $96.00 | Under 100 operations a second. Steps: $15, $21, $26, $30 at 200, 300, 400, 500 |
+| Media | Cloudinary Free | $0.00 | $0.00 | 25 credits a month. A paid plan starts at $89 a month billed yearly, and is not planned |
+| Domain | One `.com` at a flat-renewal registrar (assumed) | about $0.90 | about $11 renewal | Assumption from third-party comparisons, $10 to $12. Not bought. The real price and the renewal date are recorded at purchase |
+| Email | None (A-15) | $0.00 | $0.00 | No provider, no mail records |
+| Dedicated outbound addresses | Not bought | $0.00 | $0.00 | $100 a month per set on a Professional workspace, rejected |
+| Availability check | Chosen in M14.3 (TD-042) | $0.00 assumed | $0.00 | A free tier is assumed |
+| **Expected total** | | **about $16 a month** ($15.00 billed monthly plus the domain) | **about $191** | Ceiling about $38 a month if the database reaches 500 operations a second |
+
+`SCOPE.md` gives no budget figure, so the owner confirms that about $16 a month, and a ceiling of about $38, fits.
+
+**Open items before M6.4.** ⚠ Deferred. None is done by this entry.
+
+| Item | Owner action |
+| --- | --- |
+| Confirm vendors, the 7-day log deviation, the removal of the email service, and the cost | Confirm G-O11 and G-O13 |
+| Billing | Confirm that each vendor accepts the owner's card and billing country, before creating accounts |
+| Domain | Choose the name and registrar, buy the domain, and record the renewal date |
+| Database | Create the Flex cluster, the application user, and the access list. Set `DATABASE_URL` in the platform |
+| Media | Check the second-account terms, create the production account and key, and set the four Cloudinary values |
+| Secrets | Generate the two session secrets with `openssl rand -hex 32` and set them in the platform |
 
 ---
 
@@ -1052,6 +1238,24 @@ Each comparison judges the options for **this project**: one owner, a modest aud
 | In-memory limits and persistent connection | Yes | n/a | No | Yes |
 | Operational work | Low | Low to moderate | Low | High |
 | **Verdict for this project** | **Chosen** | Conflicts with ADR-03 and ADR-12 | Conflicts with ADR-16 | Too much work for one person |
+
+### 5.14 Hosting vendors
+
+Checked on 2026-12-13 for an always-on 0.5 GB web service. A cell without a marker is ✓ verified from the vendor's own page on 2026-12-13. A figure marked third party comes from another source. ⚠ marks what was not verified and requires verification before purchase. Section 5.13 chose the class, and TD-050 chooses the vendor.
+
+| Criterion | Render, Starter (chosen) | Railway, Hobby | Fly.io |
+| --- | --- | --- | --- |
+| Plan checked | Hobby workspace ($0 plus compute), Starter instance, 0.5 CPU, 512 MB | Hobby plan, $5 a month minimum with $5 of usage included | Free plan ($5 of usage a month, card required), shared-cpu-1x Machine with 512 MB |
+| Cost for this workload | $7.00 a month, flat | About $5 to $6, △ estimated (A3) from the published rates ($10 per GB of memory a month, $20 per vCPU a month) and not measured | About $3.69, inside the $5 allowance. A static egress address adds about $3.60 (third party) |
+| Free plan behavior | Free web services sleep after 15 minutes without traffic and take about a minute to wake. Not used | A Free plan exists for services that sleep. Not used | The Free plan does not sleep a Machine that runs all month |
+| Idle sleeping | None on paid instances | Sleeping is a separate option and stays off | Stopping on idle is an app setting and stays off |
+| Build and runtime | Native Node runtime. Reads `.nvmrc`. Node 24 is the default for new services | Builds without a container file. ⚠ Node 24 and the `argon2` build were not verified | Builds a container image, normally from a Dockerfile. The repository has none, so M6.4 would add Docker |
+| Log retention | 7 days (Hobby), 14 (Professional), 30 (Scale, Enterprise). Syslog log streams on every plan | 7 days (Hobby), 30 days (Pro, $20 a month minimum) | About 7 days in the hosted log search, in beta (third party). More needs a log shipper app that you run |
+| Trusted proxy | `X-Forwarded-For` has the proxy address appended and client values are kept. Trust counted from the right. One step in Render's article, two in a community report | The edge replaces client values, but Railway does not promise one entry or a fixed number of steps, and advises keying on `X-Real-IP`, which this server does not read | Sets `Fly-Client-IP` and `X-Forwarded-For`. ⚠ The number of steps is not stated |
+| Restart and shutdown | `SIGTERM` after traffic moves, `SIGKILL` after 30 seconds by default (1 to 300). Email and Slack notifications. ⚠ Which events a Hobby workspace gets is not stated | `SIGTERM`, then `SIGKILL` after the draining time, which is 0 seconds unless `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` is set | ⚠ Not verified: signal and wait are set per app |
+| Environment variables | Per service in the dashboard | Service variables. ⚠ Not verified in detail | Secrets and settings through its command-line tool. ⚠ Not verified in detail |
+| Restricted database access | Published outbound ranges per region, shared by other customers. Dedicated addresses need Professional and $100 a month per set | No static outbound addresses on Hobby. Pro has three, possibly shared. Otherwise Atlas must accept every address | Static egress addresses per app and region, about $3.60 each (third party) |
+| **Verdict for this project** | **Chosen** | Rejected: open database access, immediate kill by default, no fixed proxy steps | First alternative. Dedicated egress address, but needs Docker, and its Free plan is new |
 
 ---
 
