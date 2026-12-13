@@ -1,0 +1,62 @@
+# Production deployment on Render (M6.4, TD-050).
+#
+# One web service runs the server, which delivers the client and the API from one origin (M6.2).
+# This file holds no secret and no value that differs per owner. Every `sync: false` variable is
+# typed once in the Render dashboard when the Blueprint is first applied, and only there (TD-046).
+# The full list, with its purpose, is the production environment checklist in TD-050. The source of
+# truth for the names is `server/src/config/environment-schema.ts`.
+#
+# Runbook: docs/DEPLOYMENT_RUNBOOK.md.
+services:
+  - type: web
+    name: portfolio-platform
+    runtime: node
+    # Always on. The Free plan sleeps on idle (TD-040).
+    plan: starter
+    # This must be the region of the Atlas cluster (TD-050, assumption A7). Render cannot move a
+    # service to another region, so confirm it before the first apply.
+    region: singapore
+    branch: main
+    # Deploy a commit only after its required CI checks pass (M6.1), never on the push alone.
+    autoDeployTrigger: checksPass
+
+    # `NODE_ENV=production` also applies during the build, and npm then skips devDependencies,
+    # which hold the TypeScript compiler and Vite. `--include=dev` installs them for the build.
+    # The root install comes first, because the server depends on it (`portfolio-platform: file:..`).
+    # The client is built before the server, and the server finds it at `client/dist`.
+    buildCommand: >-
+      npm ci --include=dev &&
+      npm ci --include=dev --prefix client &&
+      npm ci --include=dev --prefix server &&
+      npm --prefix client run build &&
+      npm --prefix server run build
+    startCommand: npm --prefix server start
+
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # The Node version comes from `.nvmrc` (24).
+      # Husky has no use on the host. The root `prepare` script would otherwise try to install hooks.
+      - key: HUSKY
+        value: '0'
+      # One proxy step on Render, to be proven in M6.4 (TD-050, assumption A4). The default, 0, is
+      # wrong behind a proxy: every visitor would share the platform's address.
+      - key: TRUST_PROXY_HOPS
+        value: '1'
+      # `PORT` is supplied by the platform. The other 26 settings keep their defaults.
+      - key: SITE_URL
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: ACCESS_TOKEN_SECRET
+        sync: false
+      - key: REFRESH_TOKEN_SECRET
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: CLOUDINARY_FOLDER
+        sync: false

@@ -26,3 +26,4 @@ The planning documents are the contract for this project. Code follows them. Whe
 | [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)           | Design tokens, fonts, and how to style with them     |
 | [CLIENT_STATE.md](CLIENT_STATE.md)             | The client-only slices, and the no-server-data rule  |
 | [DATA_ACCESS.md](DATA_ACCESS.md)               | The API data layer: errors, renewal, tags, freshness |
+| [DEPLOYMENT_RUNBOOK.md](DEPLOYMENT_RUNBOOK.md) | Production deploy, verification, rollback, findings  |

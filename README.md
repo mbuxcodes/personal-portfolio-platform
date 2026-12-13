@@ -212,7 +212,7 @@ Each success writes an audit event to the log (`owner_created`, `password_reset`
 | 8         | The prompt was cancelled (Ctrl+C, or Ctrl+D on an empty line). Nothing was changed    |
 | 9         | The input is not a terminal, so a password cannot be read safely. Nothing was changed |
 
-If a reset reports that the password was changed but ending the sessions did not finish (exit code 1), run `reset-password` again with a different password. Use against a production database, and the check that the tool runs on the production host, belong to the runbook (M6.4).
+If a reset reports that the password was changed but ending the sessions did not finish (exit code 1), run `reset-password` again with a different password. Use against a production database, and the check that the tool runs on the production host, belong to the [deployment runbook](docs/DEPLOYMENT_RUNBOOK.md) (M6.4).
 
 #### Tests
 

@@ -156,11 +156,11 @@ describe('the shell for the known addresses of the client', () => {
     '/contact',
     '/about/',
     '/About',
-  ])('%s answers 200 with the shell, and is open to indexing', async (path) => {
+  ])('%s answers 200 with the shell, and is kept out of indexing until launch', async (path) => {
     const response = await request(clientApp()).get(path).expect(200);
 
     expect(response.text).toContain(SHELL_MARKER);
-    expect(response.headers).not.toHaveProperty('x-robots-tag');
+    expect(response.headers['x-robots-tag']).toBe('noindex');
   });
 
   it.each(['/admin', '/admin/sign-in', '/admin/dashboard', '/admin/projects', '/admin/account'])(
@@ -184,6 +184,7 @@ describe('unknown addresses of the browser', () => {
       expect(response.headers['content-type']).toMatch(/html/);
       expect(response.text).toContain(SHELL_MARKER);
       expect(response.headers['cache-control']).toBe('no-cache');
+      expect(response.headers['x-robots-tag']).toBe('noindex');
     },
   );
 
