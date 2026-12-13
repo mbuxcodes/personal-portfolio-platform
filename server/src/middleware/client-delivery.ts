@@ -51,8 +51,8 @@ function asksForFile(requestPath: string): boolean {
  *    name is cached for a year and never revalidated. Every other file is revalidated on each use.
  * 3. **The page shell** is `index.html`, always revalidated (`no-cache`, with validators, so an
  *    unchanged shell is answered with 304). It is served only for the addresses that the client
- *    router knows: `200` for a public page (`PUBLIC_ROUTE_PATTERNS`) and for the admin area, the
- *    latter with `X-Robots-Tag: noindex`. Any other address gets the same shell with `404`, so the
+ *    router knows: `200` for a public page (`PUBLIC_ROUTE_PATTERNS`) and for the admin area. Every
+ *    shell answer carries `X-Robots-Tag: noindex` until the launch switch of M13.1 (N-11). Any other address gets the same shell with `404`, so the
  *    client shows its not-found page and crawlers and monitors see the correct status. An address
  *    that asks for a file (it has an extension) and is not in the build is never a page: it gets
  *    the JSON 404, so a missing script is not answered with HTML.
@@ -97,7 +97,10 @@ export function createClientDelivery({ buildDirectory, apiPath }: ClientDelivery
       return;
     }
 
-    if (area === 'admin') response.setHeader('X-Robots-Tag', 'noindex');
+    // Every page is kept out of search engines until launch (N-11, M6.4). The header is used and
+    // not a `robots.txt` rule, because a crawler that is forbidden to fetch a page never sees its
+    // `noindex`. M13.1 replaces this with the configuration switch (TD-051), on by default.
+    response.setHeader('X-Robots-Tag', 'noindex');
     response.setHeader('Cache-Control', REVALIDATE_CACHE_CONTROL);
     response.status(area === 'unknown' ? 404 : 200);
     // `root` keeps the dotfile check to the part of the path below the build folder.

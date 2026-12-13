@@ -1901,6 +1901,7 @@ M5.5, M6.2, M6.3.
 **Notes**
 
 - **Checkpoint CP-4 (Deployment gate)** follows M6.5.
+- Status: preparation only. `render.yaml`, `docs/DEPLOYMENT_RUNBOOK.md` (steps, rollback, findings table), and the interim `noindex` on every page answer are written and tested locally (Node 22.23.5, no database). Nothing was deployed, so no task box is ticked and every host check is `Not run` in the runbook. N-11 deviation: the indexing switch is M13.1, and until then `noindex` is unconditional.
 
 ---
 
