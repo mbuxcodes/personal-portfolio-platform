@@ -1,6 +1,6 @@
 # Deployment Runbook
 
-How the production deployment is set up, verified, and rolled back (M6.4, TD-050, TD-026, TD-027). The decision to use Render, the environment checklist, and the costs are in `TECHNICAL_DECISIONS.md` TD-050. This document holds the steps and the findings record.
+How the production deployment is set up, verified, and rolled back (M6.4, TD-050, TD-026, TD-027). The decision to use Render, the environment checklist, and the costs are in `TECHNICAL_DECISIONS.md` TD-050. This document holds the steps and the findings record. Backups and the restore test are in `BACKUP_AND_RESTORE.md` (M6.5).
 
 **Rules for every step.** No secret goes into the repository, this document, a command line, a screenshot, or a log. Passwords are typed only into the operations tool's hidden prompt. Replace `<domain>` with the production address.
 
