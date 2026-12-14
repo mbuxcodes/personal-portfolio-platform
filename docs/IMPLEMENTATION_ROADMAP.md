@@ -1955,6 +1955,7 @@ M6.4.
 **Notes**
 
 - Repeat this test in M14.3 with real content. Review **CP-4** after this milestone.
+- Status: preparation only. `docs/BACKUP_AND_RESTORE.md` holds the backup strategy, the snapshot restore procedure, the `mongodump` fallback, the verification checklists, the access rules, the release-point schedule, and an empty test record (RT-001, every result `Not run`). No cluster was provisioned and no restore was run, so no task box, Definition of Done item, or review item is ticked. Two MongoDB pages disagree about Flex retention and the Flex restore target (TD-041, M6.5 amendment), and the console decides. The current database is Atlas Free (development), so the manual export is today's strategy and Flex is the planned production target.
 
 ---
 
