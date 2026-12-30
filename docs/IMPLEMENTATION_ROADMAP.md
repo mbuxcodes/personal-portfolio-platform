@@ -2020,6 +2020,10 @@ M5.3, M4.2.
 **Notes**
 
 - The public settings endpoint is also the availability check target (TD-042).
+- G-O8 (best-effort change tracking, A-11) was not recorded as confirmed anywhere in the documents. Its default is "As stated", so M7.1 implements ADR-24 as written: the tracker runs after a successful write, a failure is logged as `content_change_tracking_failed`, and the write still succeeds. The owner's confirmation is still outstanding, so the task box stays unticked.
+- Where things are: `server/src/modules/settings/` holds the service, controller, routes, schema, mappers, and `settings.change-tracking.service.ts`. The public caching rule is the shared `server/src/utils/public-caching.ts` (`Cache-Control: no-cache` plus a weak `ETag` made from the response body), which M7.2 reuses for PUB-SKL-01.
+- Interpretations: the images are `null` in both views and are not accepted by ADM-SET-02 (Phase 9). A blank optional text is refused (`REQUIRED`), and `null` removes it. `null` for a list clears it to `[]`. An empty body is accepted and records nothing. A missing Setting answers `500`, so the availability check fails. ADM-SET-02 also writes the `admin_change` log entry of `ARCHITECTURE_DESIGN.md` Section 12.4.
+- Status: the code and tests are written. The checks ran on Node 22 with MongoDB 8.3.18, not the pinned Node 24 and MongoDB 8.0.4, so no task box is ticked. Tick them when the four root commands and the server tests pass in the Node 24 environment. The one expected difference there is the harness test that compares the engine version with the pinned one.
 
 ---
 

@@ -20,6 +20,7 @@ import { registerAllRoutes } from './register-routes.js';
 import { ADMIN_GROUP_PATH, AUTH_GROUP_PATH, RENEWAL_PATH } from './route-groups.js';
 import { useTestDatabase } from '../test/database-harness.js';
 import { createMemoryLogger } from '../test/memory-logger.js';
+import { unusedSettingService } from '../test/unused-setting-service.js';
 import { createTestPipelineConfig } from '../test/pipeline-config.js';
 
 /**
@@ -126,7 +127,11 @@ function createSessionApp({
     pipeline: createTestPipelineConfig({ rateLimits }),
     sessionGuard: createSessionGuard({ authService, logger: memory.logger }),
     registerRoutes: (groups, protections) => {
-      registerAllRoutes(groups, protections, { authService, logger: memory.logger });
+      registerAllRoutes(groups, protections, {
+        authService,
+        settingService: unusedSettingService,
+        logger: memory.logger,
+      });
       // A stand-in admin module. It exists in tests only.
       groups.adminRoutes.get('/stand-in', (_req, res) => void res.status(200).send('reached'));
       groups.adminRoutes.post('/stand-in', (_req, res) => void res.status(201).send('changed'));

@@ -15,6 +15,9 @@ import {
 
 export type SettingRecord = PlainRecord<SettingFields, Types.ObjectId>;
 
+/** The content areas whose last change is recorded. Services name an area with this type. */
+export type { ContentArea } from '#modules/settings/settings.model';
+
 /** What setup stores: the two required public fields, and any of the others. */
 export interface NewSetting {
   ownerName: string;
