@@ -6,6 +6,9 @@ import { hasClientBuild } from '#middleware/client-delivery';
 import { pipelineConfigOf } from '#middleware/pipeline';
 import { createSessionGuard } from '#middleware/session-guard';
 import { createAuthService } from '#modules/auth/auth.service';
+import { createContentChangeTracker } from '#modules/settings/settings.change-tracking.service';
+import { settingRepository } from '#modules/settings/settings.repository';
+import { createSettingService } from '#modules/settings/settings.service';
 import { createUserService } from '#modules/users/users.service';
 import { createAuditLog } from '#utils/audit-log';
 import { createLogger } from '#utils/logger';
@@ -74,6 +77,11 @@ if (config) {
   await userService.prepareSignIn();
   const authService = createAuthService({ userService, session: config.session });
 
+  // The Settings service, and the change tracker that every content service will share. The
+  // tracker records an area's last change after a successful write and only logs a failure (ADR-24).
+  const changeTracker = createContentChangeTracker({ store: settingRepository, logger });
+  const settingService = createSettingService(settingRepository, changeTracker);
+
   // Later milestones register their startup and shutdown hooks on `hooks` before the start,
   // using the validated `config`.
   await startServer({
@@ -86,7 +94,7 @@ if (config) {
     // The admin group is created with this guard as its first layer (default deny).
     sessionGuard: createSessionGuard({ authService, logger }),
     registerRoutes: (groups, protections) =>
-      registerAllRoutes(groups, protections, { authService, logger }),
+      registerAllRoutes(groups, protections, { authService, settingService, logger }),
     clientBuildDirectory: deliversClient ? clientBuildDirectory : undefined,
   });
 }

@@ -7,6 +7,7 @@ import { registerAllRoutes } from '../register-routes.js';
 import { ADMIN_GROUP_PATH, API_BASE_PATH, AUTH_GROUP_PATH } from '../route-groups.js';
 import { createPipelineApp } from '../../test/pipeline-app.js';
 import { createMemoryLogger } from '../../test/memory-logger.js';
+import { unusedSettingService } from '../../test/unused-setting-service.js';
 import { createTestPipelineConfig } from '../../test/pipeline-config.js';
 
 const SITE = createTestPipelineConfig().siteUrl;
@@ -128,7 +129,11 @@ describe('the real authentication endpoints and the admin group', () => {
       pipeline: createTestPipelineConfig(),
       sessionGuard: createSessionGuard({ authService, logger: memory.logger }),
       registerRoutes: (groups, protections) => {
-        registerAllRoutes(groups, protections, { authService, logger: memory.logger });
+        registerAllRoutes(groups, protections, {
+          authService,
+          settingService: unusedSettingService,
+          logger: memory.logger,
+        });
       },
     });
   }
