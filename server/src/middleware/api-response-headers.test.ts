@@ -8,6 +8,7 @@ import { ADMIN_GROUP_PATH, API_BASE_PATH, AUTH_GROUP_PATH } from '../route-group
 import { createPipelineApp } from '../../test/pipeline-app.js';
 import { createMemoryLogger } from '../../test/memory-logger.js';
 import { unusedSettingService } from '../../test/unused-setting-service.js';
+import { unusedSkillService } from '../../test/unused-skill-service.js';
 import { createTestPipelineConfig } from '../../test/pipeline-config.js';
 
 const SITE = createTestPipelineConfig().siteUrl;
@@ -132,6 +133,7 @@ describe('the real authentication endpoints and the admin group', () => {
         registerAllRoutes(groups, protections, {
           authService,
           settingService: unusedSettingService,
+          skillService: unusedSkillService,
           logger: memory.logger,
         });
       },

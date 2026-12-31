@@ -17,6 +17,7 @@ import {
 } from '../test/admin-route-registry.js';
 import { createMemoryLogger } from '../test/memory-logger.js';
 import { unusedSettingService } from '../test/unused-setting-service.js';
+import { unusedSkillService } from '../test/unused-skill-service.js';
 import { createTestPipelineConfig } from '../test/pipeline-config.js';
 
 /**
@@ -77,6 +78,7 @@ function buildApp(extra?: (groups: RouteGroups) => void) {
       registerAllRoutes(groups, protections, {
         authService,
         settingService: unusedSettingService,
+        skillService: unusedSkillService,
         logger: memory.logger,
       });
       registerStandIns(groups);

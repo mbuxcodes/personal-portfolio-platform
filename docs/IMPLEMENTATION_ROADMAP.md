@@ -2080,6 +2080,9 @@ M7.1.
 **Notes**
 
 - Check the index behavior against the hosted database in the production environment after deployment.
+- Where things are: `server/src/modules/skills/`, and the template note in `MODULE_TEMPLATE.md`.
+- Interpretations (G-O12, as written): `name` and `category` are required and `level` is optional. There is no `order` field (C-7). Lists refuse query parameters (`API_DESIGN.md` Section 10.2). A duplicate is reported at the `name` field. An empty update changes and records nothing.
+- Status: the code and tests are written. The checks ran on Node 24 with MongoDB 8.0.23, not the pinned 8.0.4, so no task box is ticked. Tick them when the server tests pass against the pinned version, for example in CI.
 
 ---
 
