@@ -21,6 +21,7 @@ import { ADMIN_GROUP_PATH, AUTH_GROUP_PATH, RENEWAL_PATH } from './route-groups.
 import { useTestDatabase } from '../test/database-harness.js';
 import { createMemoryLogger } from '../test/memory-logger.js';
 import { unusedSettingService } from '../test/unused-setting-service.js';
+import { unusedSkillService } from '../test/unused-skill-service.js';
 import { createTestPipelineConfig } from '../test/pipeline-config.js';
 
 /**
@@ -150,6 +151,7 @@ function createAuthApp({ clock = createClock(), passwordLimit }: AppOptions = {}
       registerAllRoutes(groups, protections, {
         authService,
         settingService: unusedSettingService,
+        skillService: unusedSkillService,
         logger: memory.logger,
       });
       // A stand-in admin module. It exists in tests only.

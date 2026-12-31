@@ -9,6 +9,8 @@ import { createAuthService } from '#modules/auth/auth.service';
 import { createContentChangeTracker } from '#modules/settings/settings.change-tracking.service';
 import { settingRepository } from '#modules/settings/settings.repository';
 import { createSettingService } from '#modules/settings/settings.service';
+import { skillRepository } from '#modules/skills/skills.repository';
+import { createSkillService } from '#modules/skills/skills.service';
 import { createUserService } from '#modules/users/users.service';
 import { createAuditLog } from '#utils/audit-log';
 import { createLogger } from '#utils/logger';
@@ -81,6 +83,7 @@ if (config) {
   // tracker records an area's last change after a successful write and only logs a failure (ADR-24).
   const changeTracker = createContentChangeTracker({ store: settingRepository, logger });
   const settingService = createSettingService(settingRepository, changeTracker);
+  const skillService = createSkillService(skillRepository, changeTracker);
 
   // Later milestones register their startup and shutdown hooks on `hooks` before the start,
   // using the validated `config`.
@@ -94,7 +97,12 @@ if (config) {
     // The admin group is created with this guard as its first layer (default deny).
     sessionGuard: createSessionGuard({ authService, logger }),
     registerRoutes: (groups, protections) =>
-      registerAllRoutes(groups, protections, { authService, settingService, logger }),
+      registerAllRoutes(groups, protections, {
+        authService,
+        settingService,
+        skillService,
+        logger,
+      }),
     clientBuildDirectory: deliversClient ? clientBuildDirectory : undefined,
   });
 }

@@ -28,3 +28,4 @@ The planning documents are the contract for this project. Code follows them. Whe
 | [DATA_ACCESS.md](DATA_ACCESS.md)               | The API data layer: errors, renewal, tags, freshness |
 | [DEPLOYMENT_RUNBOOK.md](DEPLOYMENT_RUNBOOK.md) | Production deploy, verification, rollback, findings  |
 | [BACKUP_AND_RESTORE.md](BACKUP_AND_RESTORE.md) | Backup strategy, restore procedure, test record      |
+| [MODULE_TEMPLATE.md](MODULE_TEMPLATE.md)       | The server module template, proven by Skills         |

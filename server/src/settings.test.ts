@@ -24,6 +24,7 @@ import { useTestDatabase } from '../test/database-harness.js';
 import { createMemoryLogger } from '../test/memory-logger.js';
 import { requestWith } from '../test/write-request.js';
 import { createTestPipelineConfig } from '../test/pipeline-config.js';
+import { unusedSkillService } from '../test/unused-skill-service.js';
 
 /**
  * M7.1: the contract tests of PUB-SET-01, ADM-SET-01, and ADM-SET-02, and of the change tracker's
@@ -120,6 +121,7 @@ function buildApp({ trackerStore = settingRepository, settingService }: AppOptio
       registerAllRoutes(groups, protections, {
         authService,
         settingService: settingService ?? createSettingService(settingRepository, tracker),
+        skillService: unusedSkillService,
         logger: memory.logger,
       }),
   });

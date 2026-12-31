@@ -30,7 +30,22 @@ export function validatorOf(body: unknown): string {
  * body, because the validator is set before the body is sent.
  */
 export function sendRevalidatedItem<Data>(response: Response, data: Data): void {
-  const body = { data };
+  sendRevalidated(response, { data });
+}
+
+/**
+ * Sends one public list that is returned in full: `{ data, meta: { totalItems } }`, with the same
+ * rule and validator. The total is given, not counted, as in `sendList`.
+ */
+export function sendRevalidatedList<Item>(
+  response: Response,
+  items: readonly Item[],
+  totalItems: number,
+): void {
+  sendRevalidated(response, { data: items, meta: { totalItems } });
+}
+
+function sendRevalidated(response: Response, body: object): void {
   response.setHeader('Cache-Control', PUBLIC_CACHE_CONTROL);
   response.setHeader('ETag', validatorOf(body));
   response.status(200).json(body);

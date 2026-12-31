@@ -1,7 +1,12 @@
 import express from 'express';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
-import { PUBLIC_CACHE_CONTROL, sendRevalidatedItem, validatorOf } from '#utils/public-caching';
+import {
+  PUBLIC_CACHE_CONTROL,
+  sendRevalidatedItem,
+  sendRevalidatedList,
+  validatorOf,
+} from '#utils/public-caching';
 
 describe('validatorOf', () => {
   it('is a weak entity tag', () => {
@@ -53,5 +58,18 @@ describe('sendRevalidatedItem', () => {
       .expect(200);
 
     expect(response.body).toEqual({ data: { name: 'Alex' } });
+  });
+});
+
+describe('sendRevalidatedList', () => {
+  it('sends { data, meta: { totalItems } } with the same caching rule and a validator', async () => {
+    const app = express();
+    app.get('/list', (_request, response) => sendRevalidatedList(response, ['a'], 3));
+
+    const response = await request(app).get('/list').expect(200);
+
+    expect(response.body).toEqual({ data: ['a'], meta: { totalItems: 3 } });
+    expect(response.headers['cache-control']).toBe(PUBLIC_CACHE_CONTROL);
+    expect(response.headers['etag']).toBe(validatorOf(response.body));
   });
 });
